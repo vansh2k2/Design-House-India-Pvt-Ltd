@@ -160,6 +160,8 @@ export const retailShowrooms: ServiceDetail = {
   corporate: {
     banner: {
       background: bannerImg,
+      short: true,
+      tightText: true,
       imageAlt: "Retail showroom with a lit wooden counter, wall shelves and screens",
       textShade: true,
       stats: [

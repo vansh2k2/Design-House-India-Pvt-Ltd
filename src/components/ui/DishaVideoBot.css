@@ -1,0 +1,75 @@
+/* Disha in the corner (DishaVideoBot): her see-through video (no box, no edge: only her, fading out at the bottom), her
+   words as subtitles over her lower part, and "Chat here" under her. On Safari she stands in a small plain card. The
+   box lets clicks through to the page; only she, her button and her ✕ take them. Laid out as Saumya on the Moksha
+   Voyage site, in Design House's colours. */
+.dv-bot{--dv-w:150px;position:fixed;right:4px;bottom:4px;z-index:50;width:196px;display:flex;flex-direction:column;
+        align-items:center;pointer-events:none;transition:opacity .3s ease,visibility .3s ease;-webkit-tap-highlight-color:transparent}
+@media (min-width:640px){.dv-bot{right:20px;bottom:12px}}
+.dv-hidden{opacity:0;visibility:hidden}
+
+.dv-stage{position:relative;display:block;width:var(--dv-w);aspect-ratio:9/16;padding:0;border:0;margin:0;cursor:pointer;
+        pointer-events:auto;background:none;outline:none;
+        transition:scale .3s ease;animation:dv-rise 1.1s cubic-bezier(.2,.9,.25,1) .1s both}
+.dv-stage:hover{scale:1.03}
+.dv-stage:focus-visible{outline:3px solid rgba(253,110,21,.7);outline-offset:3px;border-radius:18px}
+.dv-poster,.dv-video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;object-position:50% 100%;
+        -webkit-mask-image:linear-gradient(#000 84%,transparent 100%);mask-image:linear-gradient(#000 84%,transparent 100%);
+        filter:drop-shadow(0 8px 14px rgba(10,43,94,.22))}
+.dv-video{opacity:0;transition:opacity .4s ease}
+.dv-ready .dv-video{opacity:1}
+/* once the video is there the still goes, or she would show twice wherever she moves */
+.dv-ready .dv-poster{opacity:0;transition:opacity .4s ease}
+.dv-failed .dv-video{display:none}
+/* Safari: in a small plain card (no see-through video there) */
+.dv-card{--dv-w:128px}
+.dv-card .dv-stage{overflow:hidden;border-radius:18px;background:#e9edf3;box-shadow:0 12px 26px -8px rgba(10,43,94,.4)}
+.dv-card .dv-poster,.dv-card .dv-video{object-fit:cover;-webkit-mask-image:none;mask-image:none;filter:none}
+
+/* ✕ by her top right */
+.dv-close{position:absolute;top:6px;right:calc((196px - var(--dv-w)) / 2 - 8px);z-index:3;width:22px;height:22px;padding:0;
+        display:grid;place-items:center;border-radius:50%;border:1.5px solid #fff;cursor:pointer;pointer-events:auto;
+        background:#0A2B5E;color:#fff;box-shadow:0 4px 10px rgba(10,43,94,.35);transition:transform .2s ease,background .2s ease}
+.dv-close:hover{background:#fd6e15;transform:scale(1.08)}
+.dv-close:focus-visible{outline:2px solid #fd6e15;outline-offset:2px}
+.dv-close svg{width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+
+/* her voice held back by the browser: one tap and she is heard */
+.dv-sound{position:absolute;top:36%;left:50%;transform:translateX(-50%);z-index:3;pointer-events:auto;white-space:nowrap;
+        border:0;border-radius:999px;padding:6px 11px;font-size:11.5px;font-weight:700;color:#fff;cursor:pointer;
+        background:rgba(10,43,94,.82);box-shadow:0 6px 14px rgba(0,0,0,.25);animation:dv-pulse 1.6s ease-in-out infinite}
+
+/* what she is saying: the words she has said in white, the latest in orange */
+.dv-sub{position:absolute;left:50%;bottom:46px;transform:translateX(-50%);z-index:2;width:192px;margin:0;pointer-events:none;
+        padding:6px 9px;border-radius:11px;text-align:center;font-size:12.5px;line-height:1.45;font-weight:600;
+        color:rgba(255,255,255,.5);background:rgba(10,43,94,.86);box-shadow:0 8px 18px rgba(0,0,0,.25);
+        -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);animation:dv-sub-in .25s ease-out both}
+.dv-sub .dv-said{color:#fff}
+.dv-sub .dv-said:last-of-type{color:#ffb67a}
+
+/* "Chat here" */
+.dv-actions{position:relative;z-index:2;display:flex;margin-top:-30px;pointer-events:auto}
+.dv-card .dv-actions{margin-top:-16px}
+.dv-btn{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 13px;border-radius:999px;cursor:pointer;
+        font-size:12.5px;font-weight:700;white-space:nowrap;color:#fff;border:1.5px solid #fff;
+        background:linear-gradient(90deg,#fd6e15 0%,#E9902B 100%);box-shadow:0 6px 14px -6px rgba(253,110,21,.7);
+        transition:transform .15s ease,filter .2s ease;animation:dv-ring 2.2s ease-out infinite}
+.dv-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.dv-btn:hover{transform:translateY(-1px);filter:brightness(1.06)}
+.dv-btn:focus-visible{outline:2px solid #0A2B5E;outline-offset:2px}
+
+@keyframes dv-rise{0%{transform:translateY(60%);opacity:0;filter:blur(5px)}55%{opacity:1;filter:blur(0)}82%{transform:translateY(-2%)}100%{transform:none;opacity:1;filter:none}}
+@keyframes dv-ring{0%{box-shadow:0 6px 14px -6px rgba(253,110,21,.7),0 0 0 0 rgba(253,110,21,.55)}70%,100%{box-shadow:0 6px 14px -6px rgba(253,110,21,.7),0 0 0 9px rgba(253,110,21,0)}}
+@keyframes dv-pulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.05)}}
+@keyframes dv-sub-in{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* phones: a little smaller */
+@media (max-width:600px){
+  .dv-bot{--dv-w:116px;width:172px}
+  .dv-card{--dv-w:104px}
+  .dv-actions{margin-top:-24px}
+  .dv-close{right:calc((172px - var(--dv-w)) / 2 - 8px);width:20px;height:20px}
+  .dv-sub{width:168px;font-size:11.5px;bottom:40px}
+  .dv-btn{height:29px;padding:0 10px;font-size:11.5px}
+  .dv-btn svg{width:12px;height:12px}
+}
+@media (prefers-reduced-motion:reduce){.dv-bot,.dv-bot *{animation:none!important;transition:none!important}}

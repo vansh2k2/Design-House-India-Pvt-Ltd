@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 
 import bgImg from "@/assets/banner/whobg.webp";
 import BenefitsReveal from "./BenefitsReveal";
+import ParallaxLayer from "./ParallaxLayer";
 import type { CorporateDesign } from "./types";
 
 type Benefits = CorporateDesign["benefits"];
@@ -13,7 +14,14 @@ type Benefits = CorporateDesign["benefits"];
    CorporatePage. */
 const CorporateBenefits = ({ benefits }: { benefits: Benefits }) => (
   <section className="relative w-full overflow-hidden bg-[#F6F1EA]">
-    <Image src={benefits.background ?? bgImg} alt="" aria-hidden="true" fill placeholder="blur" sizes="100vw" className="object-cover object-center" />
+    {/* With parallax the photo moves slower than the cards as the page scrolls (ParallaxLayer) */}
+    {benefits.parallax ? (
+      <ParallaxLayer>
+        <Image src={benefits.background ?? bgImg} alt="" fill placeholder="blur" sizes="100vw" className="object-cover object-center" />
+      </ParallaxLayer>
+    ) : (
+      <Image src={benefits.background ?? bgImg} alt="" aria-hidden="true" fill placeholder="blur" sizes="100vw" className="object-cover object-center" />
+    )}
     {/* Lightens the photo behind the cards, mostly on small screens where they cover the furniture; left out when
         asked (noShade) */}
     {!benefits.noShade && <div aria-hidden="true" className="absolute inset-0 bg-white/45 lg:bg-white/15" />}

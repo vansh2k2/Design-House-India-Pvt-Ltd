@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { AudioLines, Ban, Bell, BellOff, Download, Headset, Mic, MicOff, Minus, PhoneOff, Send, Volume2, VolumeX, X } from "lucide-react";
@@ -147,6 +147,7 @@ interface Message extends Reply {
 }
 interface ChatResponse {
   sessionId: string;
+  knowsName?: boolean; // the visitor has given their name in this chat
   lang?: Lang;
   replies: Reply[];
   blocked: boolean;
@@ -224,8 +225,59 @@ const NAME_STEP = `You are DH Assist, a warm young woman answering a call for De
 const WANTS_TO_TALK = /\b(talk|speak|voice|call|bol\w*|baat)\b|बोल|बात/i;
 const botSaysGoodbye = (text: string) => /have a (great|good|nice|lovely) day|good\s?bye|take care|din (accha|acha|achha|shubh)|दिन अच्छा|दिन शुभ|alvida|अलविदा/i.test(text) && !/[?؟]\s*$/.test(text);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const LOGO = "/logotransparent-sm.webp";
 const CHAT_BG = "/assets/chatbot/bg.webp";
+
+/* Disha's video call, the first time the chat opens on a page (public/name.mp4, made lighter: name-call.mp4, with her
+   own voice), as on the Moksha Voyage site: she thanks the visitor and asks their name, her words as captions as she
+   says them. Then the chat (or the call) waits for their name, with no welcome of its own. It comes each time the chat
+   opens until they have given their name (remembered in this browser: NAME_GIVEN_KEY). It opens out of the profile
+   picture in the header, and closes back into it, so they can see where she went. */
+const NAME_VIDEO = "/name-call.mp4";
+// Each word with the second she starts saying it (timed from the video: its words, fitted to its own pauses)
+const NAME_WORDS: [string, number][] = [
+  ["Mujhse", 1.09], ["baat", 1.65], ["karne", 1.84], ["ke", 2.09], ["liye", 2.2], ["aapka", 2.31], ["dhanyavaad.", 2.6],
+  ["Kya", 4.72], ["main", 5.17], ["aapka", 5.31], ["naam", 5.51], ["jaan", 5.74], ["sakti", 5.92], ["hoon?", 6.22],
+];
+const NAME_TEXT = NAME_WORDS.map(([word]) => word).join(" ");
+// Her two sentences, each shown while she says it
+const NAME_LINES = [NAME_WORDS.slice(0, 7), NAME_WORDS.slice(7)];
+// She has asked by then: the video call closes and the chat takes over
+const NAME_ASKED_AT = 6.7;
+const NAME_GIVEN_KEY = "dh_chat_name_given";
+// Her picture, in the header and beside her messages: her head and shoulders down to the waist, from the video
+// (public/disha-avatar-zoom.webp)
+const DISHA_AVATAR = "/disha-avatar-zoom.webp";
+// Where she stands in the video frame, as parts of its width and height: her middle, the top of her head, her bottom
+// edge. In the picture the top of her head is 7% below its top, and she is 1.45 times its height (cut at the waist).
+const FIGURE = { x: 0.519, top: 0.118, bottom: 1, topIn: 0.07, heightIn: 1.45 };
+/* Where her video goes to sit in the profile picture: a circle on the picture (small) and one over the whole window
+   (full), and the move that puts all of her from the video into the picture (inAvatar: she lands in its circle as the
+   picture shows her). The video is drawn to cover the window (object-cover), so she is found through that fit. */
+const flightTo = (box: HTMLElement, avatar: HTMLElement, video: HTMLVideoElement) => {
+  const b = box.getBoundingClientRect();
+  const a = avatar.getBoundingClientRect();
+  const x = a.left + a.width / 2 - b.left;
+  const y = a.top + a.height / 2 - b.top;
+  const far = Math.max(Math.hypot(x, y), Math.hypot(b.width - x, y), Math.hypot(x, b.height - y), Math.hypot(b.width - x, b.height - y));
+  const vw = video.videoWidth || 540;
+  const vh = video.videoHeight || 960;
+  const fit = Math.max(b.width / vw, b.height / vh);
+  const shownW = vw * fit;
+  const shownH = vh * fit;
+  // The top middle of her head in the window, and how much smaller she gets so she sits in the picture as it shows her
+  const headX = (b.width - shownW) / 2 + FIGURE.x * shownW;
+  const headY = (b.height - shownH) / 2 + FIGURE.top * shownH;
+  const k = (FIGURE.heightIn * a.height) / ((FIGURE.bottom - FIGURE.top) * shownH);
+  const headInAvatar = a.top - b.top + FIGURE.topIn * a.height;
+  return {
+    small: `circle(${a.width / 2}px at ${x}px ${y}px)`,
+    full: `circle(${far}px at ${x}px ${y}px)`,
+    inAvatar: `translate(${x - headX * k}px, ${headInAvatar - headY * k}px) scale(${k})`,
+  };
+};
+const stillMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** "0:05" */
+const callClock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 // The assistant's files are paths on the API; the team's are full URLs
 const fileUrl = (href: string) => (/^https?:\/\//.test(href) ? href : `${API_URL}${href}`);
 const isPhoto = (file: { href: string; type?: string; label?: string }) => (file.type || "").startsWith("image/") || /\.(jpe?g|png|webp|gif)$/i.test(file.label || file.href);
@@ -260,6 +312,20 @@ interface ChatbotProps {
 
 const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProps) => {
   const [isMinimized, setIsMinimized] = useState(false);
+  // Disha's video call is on screen (NAME_VIDEO); how far she is, and whether the browser held her voice back
+  const [nameVideo, setNameVideo] = useState(false);
+  const [nameVideoTime, setNameVideoTime] = useState(0);
+  const [nameVideoMuted, setNameVideoMuted] = useState(false);
+  const nameVideoRef = useRef(false);
+  const nameVideoElRef = useRef<HTMLVideoElement>(null);
+  // She asks their name: the next start of the chat (or call) knows it, and has no welcome of its own
+  const nameAskPendingRef = useRef(false);
+  // They have given their name (in this browser): her video doesn't come again
+  const nameGivenRef = useRef(localStorage.getItem(NAME_GIVEN_KEY) === "1");
+  const nameVideoBoxRef = useRef<HTMLDivElement>(null);
+  const avatarRef = useRef<HTMLSpanElement>(null);
+  // She has just gone back into the profile picture: it glows for a moment
+  const [avatarLanding, setAvatarLanding] = useState(false);
   // Browser-only component (loaded with ssr: false), so localStorage is available here
   // Every chat starts in English; what the visitor writes or says switches it (the backend decides)
   const [lang, setLang] = useState<Lang>("en");
@@ -447,7 +513,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   /* ── Typed replies: queued so they appear one after another, each after a short "typing..." ── */
   // Reads a line aloud, unless voice replies are off or the chat is closed. In a call the assistant speaks for itself.
   const readOut = async (line: Reply) => {
-    if (!voiceOnRef.current || !activeRef.current || callRef.current) return;
+    // While Disha's video call is on, she is the one speaking: the chat behind her stays quiet
+    if (!voiceOnRef.current || !activeRef.current || callRef.current || nameVideoRef.current) return;
     await sleep(150);
     if (!activeRef.current || callRef.current) return;
     const spoken = line.spoken || [line.title, line.text].filter(Boolean).join(". ");
@@ -472,8 +539,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
           const last = prev[prev.length - 1];
           return line.greeting && last?.from === "bot" && last.greeting ? [...prev.slice(0, -1), bubble] : [...prev, bubble];
         });
-        // A reply that arrives while the chat is closed just waits in the chat, silently
-        if (activeRef.current) playIncoming();
+        // A reply that arrives while the chat is closed (or during Disha's video call) just waits in the chat, silently
+        if (activeRef.current && !nameVideoRef.current) playIncoming();
         // Let the next message wait until this one has been spoken
         await readOut(line);
         await sleep(280);
@@ -492,7 +559,9 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
 
   const showHistory = (history?: HistoryItem[]) => {
     history?.forEach((m) => m.from === "agent" && m.at && teamSeenRef.current.add(m.at));
-    if (!chatLoadedRef.current && history?.length) setMessages(history.map((m) => ({ ...m, id: ++idRef.current })));
+    // The same line said twice in a row (her name question, asked on each opening) shows once
+    const once = history?.filter((m, i) => !(i > 0 && m.from === "bot" && history[i - 1].from === "bot" && m.text === history[i - 1].text));
+    if (!chatLoadedRef.current && once?.length) setMessages(once.map((m) => ({ ...m, id: ++idRef.current })));
     chatLoadedRef.current = true;
   };
 
@@ -525,8 +594,15 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     }
   };
 
+  const markNameGiven = () => {
+    if (nameGivenRef.current) return;
+    nameGivenRef.current = true;
+    localStorage.setItem(NAME_GIVEN_KEY, "1");
+  };
+
   const applyResponse = (data: ChatResponse) => {
     rememberChat(data.sessionId, data.lang);
+    if (data.knowsName) markNameGiven();
     if (data.blocked) blockChat(data.blockedFor);
     else {
       setBlocked(false);
@@ -587,10 +663,19 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     openingChatRef.current = true;
     setIsTyping(true);
     try {
-      const res = await api.post("/api/chatbot/session", {
+      // Disha's video asks their name: the backend keeps her question as the welcome, and reads their next message as it
+      const askedName = nameAskPendingRef.current;
+      nameAskPendingRef.current = false;
+      const body = {
         sessionId: sessionIdRef.current || undefined,
         lang: langRef.current,
         pageUrl: window.location.pathname,
+        askedName: askedName || undefined,
+      };
+      // Tried once more after a moment before saying the chat isn't available (the server may be restarting)
+      const res = await api.post("/api/chatbot/session", body).catch(async () => {
+        await sleep(1500);
+        return api.post("/api/chatbot/session", body);
       });
       const data: ChatResponse = res.data.data;
       applyResponse(data);
@@ -897,6 +982,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
       }
       if (reportsName && !(done.output as { nameRejected?: boolean })?.nameRejected) {
         nameDone();
+        markNameGiven();
         // The reply that follows thanks them by name and answers their earlier question, in their language
         callRef.current?.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: `The visitor just gave their name (if it was "Visitor", they didn't want to). Thank them by name, then answer what they had asked before. If they only chose to talk and asked nothing, simply ask how you can help, without remarking on it. Their last words were: "${lastVisitorWordsRef.current.slice(0, 200)}". Reply in the language of those words, never in English unless they are in English.${/^[\x00-\x7F]*$/.test(lastVisitorWordsRef.current) && !/\b(mera|naam|hai|hoon|aap|main|ji)\b/i.test(lastVisitorWordsRef.current) ? " Those words are in English: reply in English, even if the name is Indian." : ""} Hindi written in Urdu letters is spoken Hindi: reply in Hindi, in Devanagari.` }] } });
       }
@@ -1176,6 +1262,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     voiceStyleRef.current = voiceStyle || "";
     if (goodbye?.en) goodbyeRef.current = goodbye;
     nameKnownRef.current = Boolean(knowsName);
+    if (knowsName) markNameGiven();
     nameAsksRef.current = 0;
     sarvamVoiceRef.current = voice === "sarvam";
     if (sarvamVoiceRef.current) {
@@ -1217,6 +1304,16 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
       clearInterval(tick);
       clearInterval(goodbyeGuard);
     };
+
+    // Disha's video has asked their name: no welcome, the call only listens for it (its mic opens once she has finished,
+    // so it doesn't take her voice for the visitor's)
+    if (nameAskPendingRef.current) {
+      nameAskPendingRef.current = false;
+      choosingRef.current = false;
+      void callPost("turn", { role: "assistant", text: NAME_TEXT, greeting: true }).catch(() => {});
+      if (nameVideoRef.current) call.setMuted(true);
+      return;
+    }
 
     greetingNextRef.current = true;
     choosingRef.current = askTalkOrType && Boolean(choiceGreeting);
@@ -1272,14 +1369,115 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     setIsMinimized(false);
     activeRef.current = true; // the welcome below is read out before the next render
     if (chatEnded) return; // it stays ended until the visitor resumes it
+    // Until they have given their name: Disha's video call asks it, before anything else, each time the chat opens
+    if (!nameGivenRef.current && !teamLiveRef.current && !nameVideoRef.current) {
+      nameAskPendingRef.current = true;
+      nameVideoRef.current = true;
+      setNameVideoTime(0);
+      setNameVideoMuted(false);
+      setNameVideo(true);
+    }
     if (canTalk && !endedByHandRef.current && !teamLiveRef.current) void startCall(true);
     else void startChat();
   };
 
+  /* Her video call is over (she has asked, it was skipped, or it couldn't play): her question stays in the chat as said,
+     and in a call the mic opens for their name. Closed or minimised meanwhile: it just goes. */
+  const finishNameVideo = (keepQuestion = true) => {
+    if (!nameVideoRef.current) return;
+    nameVideoRef.current = false;
+    // In a call the mic opens now, for their name
+    callRef.current?.setMuted(micMuted);
+    const video = nameVideoElRef.current;
+    let done = false;
+    const land = () => {
+      if (done) return;
+      done = true;
+      video?.pause();
+      setNameVideo(false);
+      if (!keepQuestion) return;
+      // Her question stays in the chat, once: asked again, it moves to the bottom instead of being added again
+      setMessages((prev) => [...prev.filter((m) => !(m.from === "bot" && m.text === NAME_TEXT)), { id: ++idRef.current, from: "bot", text: NAME_TEXT, at: Date.now() }]);
+      setAvatarLanding(true);
+      setTimeout(() => setAvatarLanding(false), 1000);
+    };
+    // The video stops on her smile, and she flies up into the profile picture in the header: her face shrinks into its
+    // circle, so they see where she went
+    const box = nameVideoBoxRef.current;
+    const avatar = avatarRef.current;
+    if (!keepQuestion || !box || !avatar || !video || stillMotion()) {
+      land();
+      return;
+    }
+    video.pause();
+    const at = flightTo(box, avatar, video);
+    const timing = { duration: 850, easing: "cubic-bezier(.45,0,.2,1)", fill: "forwards" as const };
+    const closing = box.animate(
+      [
+        { clipPath: at.full, opacity: 1 },
+        { clipPath: at.small, opacity: 1, offset: 0.9 },
+        { clipPath: at.small, opacity: 0 },
+      ],
+      timing
+    );
+    video.animate([{ transform: "none" }, { transform: at.inAvatar, offset: 0.9 }, { transform: at.inAvatar }], timing);
+    closing.onfinish = land;
+    setTimeout(land, 1300);
+  };
+  const finishNameVideoRef = useRef(finishNameVideo);
+
   useEffect(() => {
     openRef.current = open;
     finishChatRef.current = finishChat;
+    finishNameVideoRef.current = finishNameVideo;
   });
+
+  // Her video call opens out of the profile picture in the header: her face comes out of its circle to its place in the
+  // video while the circle grows over the whole window (before the first paint, so the video never flashes in full)
+  useLayoutEffect(() => {
+    if (!nameVideo || isMinimized) return;
+    const box = nameVideoBoxRef.current;
+    const avatar = avatarRef.current;
+    const video = nameVideoElRef.current;
+    if (!box || !avatar || !video) return;
+    const at = flightTo(box, avatar, video);
+    const still = stillMotion();
+    const timing = { duration: still ? 1 : 820, delay: still ? 0 : 260, easing: "cubic-bezier(.22,.9,.25,1)", fill: "both" as const };
+    const opening = box.animate([{ clipPath: at.small }, { clipPath: at.full }], timing);
+    const face = video.animate([{ transform: at.inAvatar }, { transform: "none" }], timing);
+    // Done: no clipping or moving left (the window may be resized while she talks)
+    opening.onfinish = () => {
+      opening.cancel();
+      face.cancel();
+    };
+    return () => {
+      opening.cancel();
+      face.cancel();
+    };
+    // Once per opening
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nameVideo]);
+
+  // Her video plays with its own voice (the chat was opened by a click, so the page may play sound); if the browser still
+  // holds the sound back it plays silently, and a button lets them hear it
+  useEffect(() => {
+    if (!nameVideo) return;
+    const video = nameVideoElRef.current;
+    if (!video) return;
+    video.currentTime = 0;
+    video.muted = false;
+    video.play().catch(() => {
+      video.muted = true;
+      setNameVideoMuted(true);
+      void video.play().catch(() => finishNameVideoRef.current());
+    });
+    return () => video.pause();
+  }, [nameVideo]);
+
+  // Minimised or closed during her video: it goes (she asked nothing they heard, so no question is left in the chat)
+  useEffect(() => {
+    if ((!isOpen || isMinimized) && nameVideoRef.current) finishNameVideoRef.current(false);
+  }, [isOpen, isMinimized]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -1450,6 +1648,10 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
         }
         @keyframes dhDot { 0%, 80%, 100% { transform: translateY(0); opacity: .45; } 40% { transform: translateY(-4px); opacity: 1; } }
         .dh-chat-in { animation: dhChatIn .55s cubic-bezier(.2,.9,.25,1) both; transform-origin: bottom right; }
+        .dh-land { animation: dhLand .9s cubic-bezier(.2,.9,.25,1) both; }
+        @keyframes dhLand { 0% { transform: scale(1.25); box-shadow: 0 0 0 0 rgba(253,110,21,.85); } 55% { transform: scale(1); } 100% { transform: scale(1); box-shadow: 0 0 0 14px rgba(253,110,21,0); } }
+        .dh-cap-in { animation: dhCapIn .25s ease-out both; }
+        @keyframes dhCapIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
         .dh-chat-out { animation: dhChatOut .26s cubic-bezier(.5,0,.75,0) both; transform-origin: bottom right; }
         .dh-head-in { animation: dhHeadIn .45s .12s cubic-bezier(.2,.9,.3,1) both; }
         .dh-body-in { animation: dhBodyIn .45s .2s cubic-bezier(.2,.9,.3,1) both; }
@@ -1468,11 +1670,79 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
               isMinimized ? "" : "h-[82vh] sm:h-[560px] sm:max-h-[calc(100vh-120px)]"
             }`}
           >
+            {/* Disha's video call (the first time the chat opens on a page): her video over the whole window, who she is at
+                the top, her words as captions as she says them */}
+            {nameVideo && !isMinimized && (
+              <div ref={nameVideoBoxRef} className="absolute inset-0 z-[60] overflow-hidden bg-[#0A2050]">
+                <video
+                  ref={nameVideoElRef}
+                  src={NAME_VIDEO}
+                  playsInline
+                  preload="auto"
+                  className="absolute inset-0 h-full w-full origin-top-left object-cover"
+                  onTimeUpdate={(e) => {
+                    const at = e.currentTarget.currentTime;
+                    setNameVideoTime(at);
+                    if (at >= NAME_ASKED_AT) finishNameVideo();
+                  }}
+                  onEnded={() => finishNameVideo()}
+                  onError={() => finishNameVideo()}
+                />
+                <div className="absolute inset-x-0 top-0 flex items-center gap-2.5 bg-gradient-to-b from-[#0A2050]/90 via-[#0A2050]/50 to-transparent px-4 pb-10 pt-3.5 text-white">
+                  <span className="relative flex h-2.5 w-2.5 shrink-0">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#ef4444] opacity-70" />
+                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#ef4444]" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-bold leading-tight">Disha Mehra</p>
+                    <p className="truncate text-[11px] text-white/80">Design House · Video call · {callClock(nameVideoTime)}</p>
+                  </div>
+                  <button type="button" onClick={() => finishNameVideo()} className="shrink-0 cursor-pointer rounded-full bg-white/20 px-3 py-1 text-[12px] font-semibold text-white transition hover:bg-white/30">
+                    Skip
+                  </button>
+                </div>
+                {nameVideoMuted && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const video = nameVideoElRef.current;
+                      if (!video) return;
+                      video.muted = false;
+                      video.currentTime = 0;
+                      setNameVideoMuted(false);
+                      void video.play().catch(() => undefined);
+                    }}
+                    className="absolute left-1/2 top-[38%] -translate-x-1/2 cursor-pointer rounded-full bg-[#0A2050]/80 px-3.5 py-1.5 text-[12.5px] font-bold text-white shadow-lg"
+                  >
+                    🔊 Tap to hear
+                  </button>
+                )}
+                {(() => {
+                  const line = NAME_LINES.find((words, i) => nameVideoTime >= words[0][1] - 0.15 && nameVideoTime < (NAME_LINES[i + 1]?.[0][1] ?? NAME_ASKED_AT + 1) - 0.15);
+                  // The word she is saying now (the last one she has started) in orange, those before it in white
+                  const now = line ? line.reduce((latest, [, at], i) => (nameVideoTime >= at ? i : latest), -1) : -1;
+                  return line ? (
+                    <p key={line[0][1]} className="dh-cap-in absolute inset-x-5 bottom-6 rounded-[12px] bg-[#0A2050]/85 px-3 py-2 text-center text-[14px] font-semibold leading-snug text-white/50 shadow-[0_8px_18px_rgba(0,0,0,0.25)] backdrop-blur-sm">
+                      {line.map(([word, at], i) => (
+                        <span key={at} className={i === now ? "text-[#ffb67a]" : nameVideoTime >= at ? "text-white" : undefined}>
+                          {word}{" "}
+                        </span>
+                      ))}
+                    </p>
+                  ) : null;
+                })()}
+              </div>
+            )}
+
             {/* Header */}
             <header className="dh-head-in relative flex shrink-0 items-center gap-2.5 bg-gradient-to-r from-[#0A2050] via-[#0F2F6B] to-[#134698] px-3.5 py-3 border-b-[3px] border-[#fd6e15]">
               <div className="relative shrink-0">
-                <span className="flex h-[46px] w-[46px] items-center justify-center overflow-hidden rounded-full bg-white p-1.5 ring-2 ring-[#fd6e15]/70">
-                  <Image src={LOGO} alt="Design House" width={44} height={30} className="h-auto w-full object-contain" />
+                <span
+                  ref={avatarRef}
+                  className={`flex h-[46px] w-[46px] items-center justify-center overflow-hidden rounded-full bg-white ring-2 ring-[#fd6e15]/70 ${avatarLanding ? "dh-land" : ""}`}
+                >
+                  {/* Disha, the assistant: her video call opens out of this picture and goes back into it */}
+                  <Image src={DISHA_AVATAR} alt="Disha" width={46} height={46} className="h-full w-full object-cover" />
                 </span>
                 <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5" title={t.online}>
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#34d399] opacity-60" />
@@ -1553,8 +1823,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                         </div>
                       ) : m.from === "bot" ? (
                         <div key={m.id} className="dh-msg-in flex items-start gap-2">
-                          <span className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1 ring-1 ring-[#fd6e15]/40 shadow-sm ${showAvatar(i) ? "" : "invisible"}`}>
-                            <Image src={LOGO} alt="" width={30} height={20} className="h-auto w-full object-contain" />
+                          <span className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-[#fd6e15]/40 shadow-sm ${showAvatar(i) ? "" : "invisible"}`}>
+                            <Image src={DISHA_AVATAR} alt="" width={36} height={36} className="h-full w-full object-cover" />
                           </span>
                           <div className="min-w-0 max-w-[82%]">
                             <div className={`relative rounded-[16px] bg-white px-3.5 py-2.5 text-[13.5px] leading-[1.5] text-[#1f2d44] shadow-[0_1px_3px_rgba(10,30,74,0.10)] ${showAvatar(i) ? "rounded-tl-[4px]" : ""}`}>
@@ -1610,8 +1880,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
 
                     {(isTyping || callState === "connecting") && (
                       <div className="dh-msg-in flex items-center gap-2" aria-live="polite" aria-label="DH Assist is typing">
-                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1 ring-1 ring-[#fd6e15]/40 shadow-sm ${messages[messages.length - 1]?.from === "bot" ? "invisible" : ""}`}>
-                          <Image src={LOGO} alt="" width={30} height={20} className="h-auto w-full object-contain" />
+                        <span className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-[#fd6e15]/40 shadow-sm ${messages[messages.length - 1]?.from === "bot" ? "invisible" : ""}`}>
+                          <Image src={DISHA_AVATAR} alt="" width={36} height={36} className="h-full w-full object-cover" />
                         </span>
                         <span className="flex items-center gap-1 rounded-[16px] rounded-tl-[6px] bg-white px-3.5 py-3 shadow-[0_1px_3px_rgba(10,30,74,0.10)]">{typingDots}</span>
                       </div>

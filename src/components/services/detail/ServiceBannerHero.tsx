@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
+import StatsStrip from "./StatsStrip";
 import type { ServiceDetail } from "./types";
 
 type Hero = ServiceDetail["hero"];
@@ -25,17 +26,6 @@ const HOME_HERO = {
   primary: "group inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-[3px] bg-[#fd6e15] px-3.5 sm:px-4 py-1.5 sm:py-2 text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-white shadow-[0_4px_12px_rgba(253,110,21,0.35)] hover:bg-[#e05d0e] transition-colors",
   secondary: "group inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-[3px] border-[1.5px] border-white/80 bg-black/30 backdrop-blur-sm px-3.5 sm:px-4 py-1.5 sm:py-2 text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-white hover:bg-white hover:text-[#0A2B5E] transition-colors",
 };
-
-// Thin gold curves in the strip's corners, carrying on the ones in the photo
-const CornerCurves = ({ className }: { className: string }) => (
-  <svg aria-hidden="true" viewBox="0 0 130 75" fill="none" preserveAspectRatio="none" className={`pointer-events-none absolute inset-y-0 hidden h-full w-[10vw] lg:block ${className}`}>
-    <g stroke="#F5A623" strokeOpacity="0.55" strokeWidth="0.7">
-      {[0, 6, 12, 18, 24].map((shift) => (
-        <path key={shift} d={`M0 ${shift + 4} C ${34 + shift} ${shift + 2}, ${62 + shift} 30, ${78 + shift} 75`} />
-      ))}
-    </g>
-  </svg>
-);
 
 /* Banner with the text on the photo: the photo fills the width, with its navy left side under the text, and a navy
    strip of figures runs below it. Everything scales with the screen, so it keeps the same look on any desktop.
@@ -104,22 +94,8 @@ const ServiceBannerHero = ({ hero, banner, look }: { hero: Hero; banner: NonNull
       </div>
     </div>
 
-    <div className={`relative overflow-hidden border-t border-white/30 ${NAVY}`}>
-      <CornerCurves className="left-0" />
-      <CornerCurves className="right-0 -scale-x-100" />
-
-      <ul className={`relative grid grid-cols-2 gap-y-5 px-4 py-5 sm:px-6 lg:grid-cols-4 lg:gap-y-0 lg:px-[8vw] ${home ? "lg:py-[0.9vw]" : "lg:py-[1.25vw]"}`}>
-        {banner.stats.map(({ icon: Icon, value, label }, i) => (
-          <li key={value} className={`flex items-center gap-3 lg:justify-center lg:gap-[1.1vw] ${i > 0 ? "lg:border-l lg:border-white/25" : ""}`}>
-            <Icon className={`h-8 w-8 shrink-0 ${home ? "lg:h-[clamp(24px,2.1vw,38px)] lg:w-[clamp(24px,2.1vw,38px)]" : "lg:h-[clamp(26px,2.5vw,44px)] lg:w-[clamp(26px,2.5vw,44px)]"} ${accent}`} strokeWidth={1.3} />
-            <div className="min-w-0 text-white">
-              <p className={home ? HOME_HERO.statValue : "text-[14px] font-semibold leading-tight lg:text-[clamp(13px,1.2vw,21px)]"}>{value}</p>
-              <p className={home ? `mt-1 text-white/85 ${HOME_HERO.statLabel}` : "text-[11.5px] leading-tight text-white/85 lg:mt-[0.15vw] lg:text-[clamp(10.5px,0.93vw,16px)]"}>{label}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
+    {/* Figures, as on every service page; on the photo's own navy */}
+    <StatsStrip stats={banner.stats} navy="#002341" />
   </section>
   );
 };

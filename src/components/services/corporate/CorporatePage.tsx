@@ -17,8 +17,12 @@ const CorporatePage = ({ data, design }: { data: ServiceDetail; design: Corporat
     <CorporateBanner hero={data.hero} banner={design.banner} />
     <CorporateOverview overview={design.overview} />
     <SectionSeparator />
-    <CorporateOffer offer={design.offer} />
-    <SectionSeparator />
+    {design.offer && (
+      <>
+        <CorporateOffer offer={design.offer} />
+        <SectionSeparator />
+      </>
+    )}
     <CorporateBenefits benefits={design.benefits} />
     <SectionSeparator />
     <CorporateProcess process={design.process} />

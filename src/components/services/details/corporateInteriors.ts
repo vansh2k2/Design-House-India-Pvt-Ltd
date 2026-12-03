@@ -58,6 +58,8 @@ export const corporateInteriors: ServiceDetail = {
   corporate: {
     banner: {
       background: bannerImg,
+      short: true,
+      tightText: true,
       imageAlt: "Corporate office reception with a lit marble desk and open workstations with a city view",
       stats: [
         { icon: Award, value: "21+ Years", label: "of Industry Experience" },

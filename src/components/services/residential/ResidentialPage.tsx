@@ -22,8 +22,6 @@ import {
 } from "lucide-react";
 
 import heroBanner from "@/assets/banner/ri.webp";
-import sweepLeft from "@/assets/icon/oc.png";
-import sweepRight from "@/assets/icon/oc1.png";
 import livingImg from "@/assets/image/res1.webp";
 import diningImg from "@/assets/image/res2.webp";
 import loungeImg from "@/assets/image/res3.webp";
@@ -43,6 +41,7 @@ import { BedWide, KitchenUnits, LoungeSofa, WardrobeDoors } from "../detail/show
 import type { ServiceDetail } from "../detail/types";
 import { HERO_ACCENT_SHADOW, HERO_BANNER_CSS, HERO_DESC_SHADOW, HERO_TITLE_SHADOW } from "@/components/common/heroBannerEffects";
 import ResidentialFaqs from "./ResidentialFaqs";
+import StatsStrip from "../detail/StatsStrip";
 
 /* /services/residential-interiors: its own designed page. Hero with a stats band, overview, what we offer, why choose
    us, process, featured projects and FAQs. The overview photo and the FAQs can come from the admin (lib/services.ts);
@@ -212,23 +211,8 @@ const Hero = () => (
       </div>
     </div>
 
-    {/* Stats band */}
-    <div className="relative border-t border-white/15 bg-[#0B2350]">
-      {/* Gold line sweeps at both ends of the band */}
-      <Image src={sweepLeft} alt="" aria-hidden="true" sizes="300px" className="pointer-events-none absolute bottom-0 left-0 h-[70px] w-auto sm:h-[90px]" />
-      <Image src={sweepRight} alt="" aria-hidden="true" sizes="300px" className="pointer-events-none absolute bottom-0 right-0 h-[70px] w-auto sm:h-[90px]" />
-      <ul className={`relative ${WRAP} grid grid-cols-2 gap-y-3 py-4 lg:grid-cols-4 lg:py-4`}>
-        {STATS.map(({ icon: Icon, value, label }, i) => (
-          <li key={value} className={`flex items-center justify-center gap-3 px-3 ${i > 0 ? "lg:border-l lg:border-white/20" : ""}`}>
-            <Icon className="h-6 w-6 shrink-0 text-[#F5A623]" strokeWidth={1.5} />
-            <span>
-              <span className="block text-[14px] sm:text-[15px] font-semibold leading-tight text-white">{value}</span>
-              <span className="block text-[11.5px] sm:text-[12px] leading-tight text-white/80">{label}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    {/* Stats band, as on every service page */}
+    <StatsStrip stats={STATS} navy="#0B2350" />
   </section>
 );
 

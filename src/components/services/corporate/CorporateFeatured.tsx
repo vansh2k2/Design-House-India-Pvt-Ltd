@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -71,12 +72,16 @@ const CorporateFeatured = ({ featured }: { featured: Featured }) => (
                 <span aria-hidden="true" className="cf-bar mt-2 h-[3px] w-8 rounded-full bg-[#D9963B]" />
 
                 <div style={{ "--cf-step": 1 } as React.CSSProperties} className="cf-rise mt-auto flex items-center justify-between gap-2 pt-4 xl:gap-1.5 2xl:gap-2">
-                  <p className="min-w-0 whitespace-nowrap text-[11.5px] xl:text-[10px] 2xl:text-[10.5px] text-[#3B4658]">
+                  {/* Longer keywords wrap onto a second line instead of running under the arrow */}
+                  <p className="min-w-0 text-[11.5px] xl:text-[10px] 2xl:text-[10.5px] leading-[1.5] text-[#3B4658] [text-wrap:balance]">
                     {tags.map((tag, i) => (
-                      <span key={tag}>
-                        {i > 0 && <span className="mx-1.5 text-[#D9963B] xl:mx-[3px] 2xl:mx-1">|</span>}
-                        {tag}
-                      </span>
+                      <Fragment key={tag}>
+                        {i > 0 && <wbr />}
+                        <span className="whitespace-nowrap">
+                          {i > 0 && <span className="mx-1.5 text-[#D9963B] xl:mx-[3px] 2xl:mx-1">|</span>}
+                          {tag}
+                        </span>
+                      </Fragment>
                     ))}
                   </p>
                   <span className="flex h-7 w-7 shrink-0 items-center xl:h-6 xl:w-6 2xl:h-7 2xl:w-7 justify-center rounded-full border-[1.5px] border-[#D9963B] text-[#0A2B5E] transition-colors group-hover:bg-[#D9963B] group-hover:text-white">

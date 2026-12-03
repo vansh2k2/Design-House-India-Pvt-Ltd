@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Globe } from "lucide-react";
 
 import type { CorporateDesign } from "./types";
 
@@ -8,7 +8,10 @@ type Overview = CorporateDesign["overview"];
 
 /* Overview: text, a row of centred points with dividers and two buttons on the left; the photo on the
    right, anchored left so its curved, faded edge always shows (the right side is what gets cropped). */
-const CorporateOverview = ({ overview }: { overview: Overview }) => (
+const CorporateOverview = ({ overview }: { overview: Overview }) => {
+  // A link to another website (e.g. ENSIS's own) opens in a new tab, with a globe and an outward arrow
+  const external = overview.buttons.secondary.href.startsWith("http");
+  return (
   <section className="relative w-full overflow-hidden bg-white">
     <div className="relative h-[260px] sm:h-[380px] lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[52%]">
       <Image src={overview.image} alt="" fill placeholder="blur" sizes="(min-width: 1024px) 52vw, 100vw" className="object-cover object-left" />
@@ -43,7 +46,7 @@ const CorporateOverview = ({ overview }: { overview: Overview }) => (
 
         <p className="mt-5 max-w-[540px] text-[14px] sm:text-[15px] leading-[1.6] text-[#3B4658]">{overview.text}</p>
 
-        <ul className="mt-7 grid grid-cols-2 gap-y-6 sm:grid-cols-4 lg:max-w-[600px]">
+        <ul className={`mt-7 grid grid-cols-2 gap-y-6 ${overview.points.length === 5 ? "sm:grid-cols-5 lg:max-w-[640px]" : "sm:grid-cols-4 lg:max-w-[600px]"}`}>
           {overview.points.map(({ icon: Icon, title }, i) => (
             <li key={title} className={`px-1.5 py-1 text-center ${i % 2 ? "border-l border-[#E3E6EC]" : ""} ${i > 0 ? "sm:border-l sm:border-[#E3E6EC]" : ""}`}>
               <Icon className="mx-auto h-10 w-10 text-[#F28C1B] 2xl:h-11 2xl:w-11" strokeWidth={1.5} />
@@ -69,15 +72,22 @@ const CorporateOverview = ({ overview }: { overview: Overview }) => (
           </Link>
           <Link
             href={overview.buttons.secondary.href}
+            {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
             className="group inline-flex h-[42px] items-center justify-center gap-2.5 whitespace-nowrap rounded-[8px] border-[1.5px] border-[#0A2B5E] px-6 text-[13px] lg:px-4 lg:text-[12px] xl:px-6 xl:text-[13px] font-semibold text-[#0A2B5E] transition-colors hover:bg-[#0A2B5E] hover:text-white"
           >
+            {external && <Globe className="h-4 w-4 text-[#F28C1B]" />}
             {overview.buttons.secondary.label}
-            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+            {external ? (
+              <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            ) : (
+              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
+            )}
           </Link>
         </div>
       </div>
     </div>
   </section>
-);
+  );
+};
 
 export default CorporateOverview;

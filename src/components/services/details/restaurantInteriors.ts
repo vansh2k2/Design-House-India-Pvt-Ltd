@@ -92,6 +92,8 @@ export const restaurantInteriors: ServiceDetail = {
   corporate: {
     banner: {
       background: bannerImg,
+      short: true,
+      tightText: true,
       compactText: true,
       lastFeatureShade: true,
       imageAlt: "Restaurant with a lit reception counter, ring pendant lights and dining tables beside a garden view",

@@ -10,6 +10,9 @@ export interface CorporateDesign {
     imageAlt: string;
     textShade?: boolean; // a navy shade further onto the photo, for a photo that is bright where the text runs onto it
     compactText?: boolean; // a slightly smaller tagline and text, for a longer text, so the banner keeps its height
+    alignText?: boolean; // the text starts in line with the home page's sections
+    short?: boolean; // a little less tall banner
+    tightText?: boolean; // with short: less space above and below the text, for a longer text, so it is as short as the others
     lastFeatureShade?: boolean; // a soft navy shade behind the last feature, for a photo that is bright where it sits
     stats: { icon: LucideIcon; value: string; label: string }[];
   };
@@ -24,8 +27,8 @@ export interface CorporateDesign {
     points: { icon: LucideIcon; title: string }[]; // a line break in the title is kept
     buttons: { primary: { label: string; href: string }; secondary: { label: string; href: string } };
   };
-  // "What We Offer" cards
-  offer: {
+  // "What We Offer" cards; left out when not given
+  offer?: {
     eyebrow?: string; // default "What We Offer"
     title: [string, string]; // second part in orange
     text: string;
@@ -41,6 +44,7 @@ export interface CorporateDesign {
     cta?: { label: string; href: string };
     background?: StaticImageData; // the photo behind the cards; default the Corporate page's
     noShade?: boolean; // shows the photo as it is, without the white shade over it
+    parallax?: boolean; // the photo moves slower than the cards as the page scrolls
     wide?: boolean; // a wider row of cards, so longer titles stay on one line
   };
   // "Our Process" photo cards
