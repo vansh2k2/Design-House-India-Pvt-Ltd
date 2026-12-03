@@ -234,6 +234,24 @@ const WANTS_TO_TALK = /\b(talk|speak|voice|call|bol\w*|baat)\b|बोल|बा�
 const botSaysGoodbye = (text: string) => /have a (great|good|nice|lovely) day|good\s?bye|take care|din (accha|acha|achha|shubh)|दिन अच्छा|दिन शुभ|alvida|अलविदा/i.test(text) && !/[?؟]\s*$/.test(text);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const CHAT_BG = "/assets/chatbot/bg.webp";
+/* Behind the messages, like an architect's sheet: a faint blueprint grid on soft white, a warm orange light in the top
+   corner and a navy one at the bottom, and the city sketch faded in at the foot. Fixed: it stays put while the messages
+   scroll. */
+const CHAT_BACKDROP = {
+  backgroundColor: "#f6f8fc",
+  backgroundImage: [
+    `linear-gradient(180deg, rgba(246,248,252,0.55), rgba(246,248,252,0.15)), url(${CHAT_BG})`,
+    "radial-gradient(60% 38% at 100% 0%, rgba(253,110,21,0.12), transparent 70%)",
+    "radial-gradient(70% 45% at 0% 100%, rgba(19,70,152,0.12), transparent 70%)",
+    "linear-gradient(rgba(19,70,152,0.055) 1px, transparent 1px)",
+    "linear-gradient(90deg, rgba(19,70,152,0.055) 1px, transparent 1px)",
+    "linear-gradient(180deg, #fbfcfe 0%, #eef3fa 100%)",
+  ].join(", "),
+  backgroundSize: "100% auto, 100% auto, 100% 100%, 100% 100%, 22px 22px, 22px 22px, 100% 100%",
+  backgroundPosition: "bottom, bottom, top right, bottom left, center, center, center",
+  backgroundRepeat: "no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat, no-repeat",
+  backgroundAttachment: "scroll",
+} as const;
 
 /* Disha's video call, the first time the chat opens on a page (public/name.mp4, made lighter: name-call.mp4, with her
    own voice), as on the Moksha Voyage site: she thanks the visitor and asks their name, her words as captions as she
@@ -1693,8 +1711,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                 <div
                   ref={scrollRef}
                   data-lenis-prevent
-                  className="dh-body-in relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-[#f4f7fb] bg-cover bg-bottom bg-no-repeat px-3.5 py-4"
-                  style={{ backgroundImage: `url(${CHAT_BG})` }}
+                  className="dh-body-in relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3.5 py-4"
+                  style={CHAT_BACKDROP}
                 >
 
                   <div className="relative space-y-2.5">
