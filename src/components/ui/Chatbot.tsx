@@ -164,6 +164,14 @@ interface TeamUpdates {
   messages: Array<{ text: string; event?: "joined" | "left"; files?: Reply["files"]; at: number }>;
   serverTime: number;
 }
+// The call's WebSocket on the backend, with its one-time token
+const callSocketUrl = (token: string) => {
+  const url = new URL(`${API_URL}/api/chatbot/call/ws`, window.location.href);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  url.searchParams.set("token", token);
+  return url.toString();
+};
+
 interface CallStart {
   blocked?: boolean;
   blockedFor?: number;
@@ -172,15 +180,13 @@ interface CallStart {
   serverTime?: number;
   sessionId: string;
   lang: Lang;
-  sdp: string;
+  token: string; // opens the call's WebSocket
   greeting: string;
   choiceGreeting?: string; // the same welcome, asking whether they'd rather talk or type
   history: HistoryItem[];
   maxSeconds: number;
   knowsName?: boolean; // the visitor's name is already known (from earlier in this chat)
-  voiceStyle?: string; // how the assistant sounds: a reply with its own instructions replaces the call's, so it goes along
   goodbye?: { en: string; hi: string }; // the ending message the team set (admin: AI Training)
-  voice?: "sarvam"; // the call's model only writes; its replies are read out by Sarvam (/api/chatbot/call/say)
 }
 interface CallEvent {
   type: string;
@@ -216,8 +222,10 @@ const MAX_NAME_ASKS = 5;
 const NAME_STEP = `You are DH Assist, a warm young woman answering a call for Design House India Private Limited. You are a woman, so use feminine verbs for yourself (बताती हूँ, बताऊँगी). You don't know the visitor's name yet: you ask it when they ask you something, before answering it.
 - If what the visitor just said is their name (like "Rahul", "mera naam Rahul hai", "I'm Priya"), call update_visitor with it and say nothing.
 - If they would rather type than talk (like "typing", "type karunga", "likhkar", "I'll type"), call continue_typing and say nothing.
-- If they just chose to talk (like "bolkar", "baat karni hai", "talk"), or only said hello, ok or thanks, say one short warm line asking how you can help, in their language, without asking their name: "जी ज़रूर! बताइए, मैं आपकी क्या मदद कर सकती हूँ?" or "Sure! Tell me, how can I help you today?"
+- If they just chose to talk or chose a language (like "bolkar", "baat karni hai", "talk", "I want to speak in Hindi"), or only said hello, ok or thanks, say one short warm line asking how you can help, in their language, without asking their name: "जी ज़रूर! बताइए, मैं आपकी क्या मदद कर सकती हूँ?" or "Sure! Tell me, how can I help you today?"
 - If the talk is over and they want nothing more, call end_conversation and say nothing.
+- If the words make no sense or seem to be said to someone else, call not_for_me and say nothing.
+- Your reply is one sentence in ONE language: never the same thing again in a second language.
 - Otherwise (they asked something or want something, even "tell me first"): do NOT answer it yet. In the language they are speaking (Hindi in Devanagari), say one short warm line that you'll help right away, and ask their name. For example: "जी, मैं अभी बताती हूँ, बस पहले अपना नाम बता दीजिए?" or "Sure, I'll tell you right away. May I know your name first?"
 - If they clearly refuse to give a name, call update_visitor with name "Visitor" and say nothing.
 - Insults or harassment: call report_abuse. Talk not meant for you (people around them talking to each other): call not_for_me and say nothing.`;
@@ -729,7 +737,6 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   // reminder is there before it replies (the prompt alone wasn't followed reliably). A few times at most.
   const nameKnownRef = useRef(false);
   const nameAsksRef = useRef(0);
-  const voiceStyleRef = useRef("");
   // The welcome asked "talk or type?" and the visitor hasn't said anything yet
   const choosingRef = useRef(false);
   const goingToTypingRef = useRef(false); // the visitor chose typing: the call ends once the assistant has said so
@@ -747,58 +754,6 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   // The ending message, as the team set it in the admin (the call start brings it)
   const goodbyeRef = useRef({ en: "Thank you for talking to Design House. Have a great day!", hi: "डिज़ाइन हाउस से बात करने के लिए धन्यवाद! आपका दिन अच्छा रहे।" });
 
-  /* Sarvam voice in a call: the replies come as text and are read out here, one after another. Stopping (the visitor
-     speaks over it, a new line replaces it, the call ends) moves the turn number on, so audio still on its way is dropped. */
-  const sarvamVoiceRef = useRef(false);
-  const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
-  const voiceTurnRef = useRef(0);
-  const voiceQueueRef = useRef<Promise<void>>(Promise.resolve());
-  // The same as when the call's own audio stops
-  const voiceEnded = () => {
-    assistantTalking(false);
-    if (endAfterSpeechRef.current) endCallRef.current();
-    if (closeAfterSpeechRef.current || closingModeRef.current) startClosing();
-  };
-  const stopVoice = () => {
-    voiceTurnRef.current += 1;
-    const audio = voiceAudioRef.current;
-    voiceAudioRef.current = null;
-    audio?.pause();
-    if (audio && speakingRef.current) voiceEnded();
-  };
-  const speakVoice = (text: string) => {
-    const turn = voiceTurnRef.current;
-    // Asked for straight away, played in turn
-    const clip = fetch(`${API_URL}/api/chatbot/call/say`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: sessionIdRef.current, text }),
-    }).then((res) => (res.ok ? res.blob() : Promise.reject(new Error(`speech ${res.status}`))));
-    voiceQueueRef.current = voiceQueueRef.current.then(async () => {
-      let blob: Blob;
-      try {
-        blob = await clip;
-      } catch {
-        return;
-      }
-      if (turn !== voiceTurnRef.current || !callRef.current) return;
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      voiceAudioRef.current = audio;
-      await new Promise<void>((resolve) => {
-        audio.onplay = () => assistantTalking(true);
-        audio.onended = () => resolve();
-        audio.onpause = () => resolve();
-        audio.onerror = () => resolve();
-        audio.play().catch(() => resolve());
-      });
-      URL.revokeObjectURL(url);
-      if (voiceAudioRef.current === audio) {
-        voiceAudioRef.current = null;
-        voiceEnded();
-      }
-    });
-  };
   const visitorSpeakingRef = useRef(false);
   const speechStartedAtRef = useRef(0);
   const lastSpeechMsRef = useRef(0);
@@ -811,14 +766,11 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     closingAtRef.current = Date.now() + CHAT_END_AFTER_GOODBYE_MS;
   };
   const lastVisitorWordsRef = useRef("");
-  // Instructions for one reply replace the call's own, so how the assistant sounds has to go along with them
-  const withVoiceStyle = (instructions: string) => [voiceStyleRef.current, instructions].filter(Boolean).join("\n\n");
-
   // The name is known (or given up on): replies are automatic again
   const nameDone = () => {
     if (nameKnownRef.current) return;
     nameKnownRef.current = true;
-    callRef.current?.send({ type: "session.update", session: { type: "realtime", audio: { input: { turn_detection: { type: "semantic_vad", eagerness: "medium", create_response: true, interrupt_response: true } } } } });
+    callRef.current?.send({ type: "session.update", autoReply: true });
   };
 
   const updateBubble = (key: string, from: Message["from"], change: (bubble: Message) => Partial<Message>) =>
@@ -840,12 +792,11 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   const sayInstead = (line: string) => {
     const call = callRef.current;
     if (!call) return;
-    if (sarvamVoiceRef.current) stopVoice(); // also a reply still on its way
     if (speakingRef.current) {
       call.send({ type: "response.cancel" });
       call.send({ type: "output_audio_buffer.clear" });
     }
-    call.send({ type: "response.create", response: { instructions: withVoiceStyle(`Say exactly this and nothing else: "${line}"`), tool_choice: "none", ...replyHow() } });
+    call.say(line, typedTurnRef.current);
   };
 
   // The talk is over: the goodbye, in place of whatever was being said, and then the chat ends a little later
@@ -857,7 +808,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     if (!call) return;
     call.send({ type: "response.cancel" });
     call.send({ type: "output_audio_buffer.clear" });
-    call.send({ type: "response.create", response: { instructions: withVoiceStyle(`You are DH Assist, a warm young woman answering for Design House India Private Limited, so use feminine verbs for yourself. The visitor has finished. Their last words were: "${lastVisitorWordsRef.current.slice(0, 200)}". Reply in the same language as those words, and say only a short warm goodbye. In English: "${goodbyeRef.current.en}" In Hindi, written in Devanagari: "${goodbyeRef.current.hi}" Don't ask anything. Say nothing else.`), tool_choice: "none", ...replyHow() } });
+    call.send({ type: "response.create", response: { instructions: `You are DH Assist, a warm young woman answering for Design House India Private Limited, so use feminine verbs for yourself. The visitor has finished. Their last words were: "${lastVisitorWordsRef.current.slice(0, 200)}". Reply in the same language as those words, and say only a short warm goodbye. In English: "${goodbyeRef.current.en}" In Hindi, written in Devanagari: "${goodbyeRef.current.hi}" Don't ask anything. Say nothing else.`, tool_choice: "none", ...replyHow() } });
   };
 
   // What was heard can't be trusted: it isn't shown or answered. Someone talking is asked again; a noise is just ignored.
@@ -937,7 +888,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     lastActivityRef.current = Date.now();
     // It has stopped listening
     call.setMuted(true);
-    call.send({ type: "session.update", session: { type: "realtime", audio: { input: { turn_detection: null } } } });
+    call.send({ type: "session.update", autoReply: false, deaf: true });
     void callPost("tool", { name: "continue_typing", args: {} }).catch(() => {});
     call.send(output);
     // Their words decide the language of the reply, and can still be on their way
@@ -947,7 +898,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     // Their name is asked later, once they ask something
     const next = "asking how you can help";
     const line = alreadySpoke ? `You have already told them they can type. Now write only one short warm sentence ${next}.` : `Write one short warm sentence telling them to type here in the chat and ${next}.`;
-    call.send({ type: "response.create", response: { instructions: withVoiceStyle(`You are DH Assist, a warm young woman answering a call for Design House India Private Limited, so use feminine verbs for yourself. The visitor wants to type instead of talk. Their last words were: "${lastVisitorWordsRef.current.slice(0, 200)}". Reply in the same language as those words. Hindi written in Urdu letters is spoken Hindi: reply in Hindi. Write Hindi in Devanagari. ${line} Write nothing else.`), tool_choice: "none", output_modalities: ["text"] } });
+    call.send({ type: "response.create", response: { instructions: `You are DH Assist, a warm young woman answering a call for Design House India Private Limited, so use feminine verbs for yourself. The visitor wants to type instead of talk. Their last words were: "${lastVisitorWordsRef.current.slice(0, 200)}". Reply in the same language as those words. Hindi written in Urdu letters is spoken Hindi: reply in Hindi. Write Hindi in Devanagari. ${line} Write nothing else.`, tool_choice: "none", output_modalities: ["text"] } });
   };
 
   // The assistant decided to do these things: the backend does them, and the results go back to it
@@ -1030,12 +981,10 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
           if (nameAsksRef.current > MAX_NAME_ASKS) {
             nameDone();
             callRef.current?.send({ type: "response.create" });
-          } else callRef.current?.send({ type: "response.create", response: { instructions: withVoiceStyle(NAME_STEP) } });
+          } else callRef.current?.send({ type: "response.create", response: { instructions: NAME_STEP } });
         }
         break;
       case "input_audio_buffer.speech_started":
-        // The visitor speaks over the reply: it stops, as the call's own voice does
-        if (sarvamVoiceRef.current && voiceAudioRef.current) stopVoice();
         lastActivityRef.current = Date.now();
         visitorSpeakingRef.current = true;
         speechStartedAtRef.current = Date.now();
@@ -1045,11 +994,9 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
         lastSpeechMsRef.current = Date.now() - speechStartedAtRef.current;
         if (closingModeRef.current) startClosing();
         break;
-      case "conversation.item.input_audio_transcription.delta": {
-        if (!event.item_id) break;
-        const heard = (heardRef.current.get(event.item_id) || "") + (event.delta || "");
-        heardRef.current.set(event.item_id, heard);
-        if (!REWRITTEN_SCRIPTS.test(heard) && !FOREIGN_LETTERS.test(heard)) updateBubble(event.item_id, "user", () => ({ text: heard }));
+      case "pipeline.heard": {
+        const heard = event.text || "";
+        if (event.item_id && !REWRITTEN_SCRIPTS.test(heard) && !FOREIGN_LETTERS.test(heard)) updateBubble(event.item_id, "user", () => ({ text: heard }));
         break;
       }
       case "conversation.item.input_audio_transcription.completed": {
@@ -1096,19 +1043,14 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
         else updateBubble(event.item_id, "bot", () => ({ live: false }));
         break;
       }
-      // A written reply: the visitor typed. With the Sarvam voice every reply is written, and read out here (not the ones to
-      // a typed turn, nor the "type here" hand-over, as before).
+      // A written reply: the visitor typed
       case "response.output_text.done": {
         const text = (event.text || "").trim().replace(/^["“”']+|["“”']+$/g, "").trim();
-        const spoken = sarvamVoiceRef.current && !typedTurnRef.current && !typingAckRef.current;
-        const greeting = spoken && greetingNextRef.current;
-        if (greeting) greetingNextRef.current = false;
-        if (text && !greeting && botSaysGoodbye(text)) {
+        if (text && botSaysGoodbye(text)) {
           goodbyeSaidRef.current = true;
           closeAfterSpeechRef.current = true;
         }
-        if (event.item_id && text) void assistantSaid(event.item_id, text, greeting);
-        if (spoken && text) speakVoice(text);
+        if (event.item_id && text) void assistantSaid(event.item_id, text, false);
         break;
       }
       case "response.done": {
@@ -1147,11 +1089,6 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   };
 
   const endCall = (note?: string) => {
-    // A reply still being read out (Sarvam voice) stops with the call
-    voiceTurnRef.current += 1;
-    voiceAudioRef.current?.pause();
-    voiceAudioRef.current = null;
-    sarvamVoiceRef.current = false;
     callCleanupRef.current?.();
     callCleanupRef.current = null;
     choosingRef.current = false;
@@ -1203,13 +1140,11 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     let call: Call;
     try {
       call = await openCall({
-        connect: async (offer) => {
+        connect: async () => {
           const res = await api.post("/api/chatbot/call", {
-            sdp: offer,
             sessionId: sessionIdRef.current || undefined,
             lang: "en",
             pageUrl: window.location.pathname,
-            noise: noiseOnRef.current,
           });
           start = res.data.data as CallStart;
           if (start.blocked) {
@@ -1221,7 +1156,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
           rememberChat(start.sessionId, start.lang);
           syncTeam(start);
           showHistory(start.history);
-          return start.sdp;
+          return callSocketUrl(start.token);
         },
         onEvent: (event) => onCallEvent(event as unknown as CallEvent),
         onLevel: (level) => {
@@ -1258,22 +1193,11 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
       setCallState("off");
       return;
     }
-    const { greeting, choiceGreeting, maxSeconds, knowsName, voiceStyle, goodbye, voice } = start as CallStart;
-    voiceStyleRef.current = voiceStyle || "";
+    const { greeting, choiceGreeting, maxSeconds, knowsName, goodbye } = start as CallStart;
     if (goodbye?.en) goodbyeRef.current = goodbye;
     nameKnownRef.current = Boolean(knowsName);
     if (knowsName) markNameGiven();
     nameAsksRef.current = 0;
-    sarvamVoiceRef.current = voice === "sarvam";
-    if (sarvamVoiceRef.current) {
-      // No audio comes from the call: "stop talking" stops the reply being read out here instead
-      const send = call.send;
-      call.send = (event) => {
-        const { type } = event as { type?: string };
-        if (type === "output_audio_buffer.clear" || type === "response.cancel") stopVoice();
-        if (type !== "output_audio_buffer.clear") send(event);
-      };
-    }
     callRef.current = call;
     setCallState("on");
     lastActivityRef.current = Date.now();
@@ -1317,7 +1241,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
 
     greetingNextRef.current = true;
     choosingRef.current = askTalkOrType && Boolean(choiceGreeting);
-    call.send({ type: "response.create", response: { instructions: withVoiceStyle(`Greet the visitor now, warmly and naturally, in your natural Indian English accent, by saying exactly this: "${choosingRef.current ? choiceGreeting : greeting}"`), tool_choice: "none" } });
+    call.say(choosingRef.current ? choiceGreeting || greeting : greeting);
   };
 
   const endCallByHand = () => {
@@ -1331,17 +1255,13 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     callRef.current?.setMuted(next);
   };
 
-  // Noise cancellation: the browser's noise filter and a stricter gate (chatCall.ts), and OpenAI's own filter set to
-  // keep only the voice close to the mic. Works during a call too.
+  // Noise cancellation: a stricter gate on the mic (chatCall.ts). Works during a call too.
   const toggleNoise = () => {
     const next = !noiseOnRef.current;
     noiseOnRef.current = next;
     setNoiseOn(next);
     localStorage.setItem(NOISE_KEY, next ? "1" : "0");
-    const call = callRef.current;
-    if (!call) return;
-    call.setNoiseCancel(next);
-    call.send({ type: "session.update", session: { type: "realtime", audio: { input: { noise_reduction: { type: next ? "near_field" : "far_field" } } } } });
+    callRef.current?.setNoiseCancel(next);
   };
 
   // The goodbye was a little while ago: the chat ends, and can be resumed the same way it was going
@@ -1534,7 +1454,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     // Typed during a call, the name still comes first
     if (!nameKnownRef.current && nameAsksRef.current < MAX_NAME_ASKS) {
       nameAsksRef.current += 1;
-      call.send({ type: "response.create", response: { instructions: withVoiceStyle(NAME_STEP), ...replyHow() } });
+      call.send({ type: "response.create", response: { instructions: NAME_STEP, ...replyHow() } });
     } else {
       nameDone();
       call.send({ type: "response.create", response: replyHow() });

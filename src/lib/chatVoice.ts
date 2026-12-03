@@ -1,5 +1,5 @@
 /* Typed chat replies read aloud (components/ui/Chatbot.tsx; in a spoken call the assistant has its own voice).
-   They are read by a natural voice generated on the backend (OpenAI). If that can't play, the browser's own voice
+   They are read by a natural voice generated on the backend (Sarvam). If that can't play, the browser's own voice
    (Web Speech API) reads them instead, so a reply is never silently skipped. */
 
 type Lang = "en" | "hi";
