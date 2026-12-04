@@ -179,6 +179,10 @@ export interface Call {
   setMuted: (on: boolean) => void;
   /** Turns noise cancellation on or off during the call */
   setNoiseCancel: (on: boolean) => void;
+  /** The Hold button: on, she stops at once and nothing more of hers is heard until it is off (then `resume`) */
+  hold: (on: boolean) => void;
+  /** Back from hold: she picks up where they left off, without greeting again */
+  resume: () => void;
   stop: () => void;
 }
 
@@ -394,7 +398,10 @@ export async function openCall(
     };
   };
 
+  // On hold: no sound of hers is played, even sound already on its way (sent before the server knew of the hold)
+  let onHold = false;
   const play = (data: ArrayBuffer, key: string) => {
+    if (onHold) return;
     const mine = round;
     decoding = decoding.then(async () => {
       let sound: AudioBuffer;
@@ -562,6 +569,12 @@ export async function openCall(
       setAssistantTalking: gate.setAssistantTalking,
       setNoiseCancel: gate.setStrict,
       setMuted: mic.setMuted,
+      hold: (on) => {
+        send({ type: "pipeline.hold", on });
+        silence();
+        onHold = on;
+      },
+      resume: () => send({ type: "pipeline.resume" }),
       stop: () => {
         if (!closed) shutDown();
       },
