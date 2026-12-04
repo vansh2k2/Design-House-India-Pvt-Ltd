@@ -60,18 +60,11 @@ export default function DishaVideoBot({ hidden, onOpen }: { hidden: boolean; onO
     setPhase(next);
   };
 
-  // Her video: asked for once the page is idle, so it doesn't slow the page down
+  // Her video: asked for at once, so she speaks as soon as the page is there (it waited for the page to go idle, up to
+  // 2.5 s, and she started late)
   useEffect(() => {
-    const start = () => {
-      setCard(!seeThroughVideo());
-      setLoad(true);
-    };
-    const idle = "requestIdleCallback" in window ? window.requestIdleCallback(start, { timeout: 2500 }) : 0;
-    const timer = idle ? undefined : setTimeout(start, 1200);
-    return () => {
-      if (idle) window.cancelIdleCallback(idle);
-      clearTimeout(timer);
-    };
+    setCard(!seeThroughVideo());
+    setLoad(true);
   }, []);
 
   /** She stands smiling, silent and still */

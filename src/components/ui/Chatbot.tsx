@@ -255,7 +255,8 @@ const countdown = (ms: number) => {
 // The name comes before any answer. Until it is known, the call doesn't reply by itself (backend: create_response off)
 // and each reply is asked for with only this to do. A hello or the "talk or type" choice is answered without asking it;
 // the name is asked when they ask something. After a few turns the call goes on without it.
-const MAX_NAME_ASKS = 5;
+// The name comes first: she asks for it until it is given (or clearly refused), as in Moksha Voyage
+const MAX_NAME_ASKS = Number.POSITIVE_INFINITY;
 const NAME_STEP = `You are DH Assist, a warm young woman answering a call for Design House India Private Limited. You are a woman, so use feminine verbs for yourself (बताती हूँ, बताऊँगी). You don't know the visitor's name yet: you ask it when they ask you something, before answering it.
 - If what the visitor just said is their name (like "Rahul", "mera naam Rahul hai", "I'm Priya"), call update_visitor with it and say nothing.
 - If they would rather type than talk (like "typing", "type karunga", "likhkar", "I'll type"), call continue_typing and say nothing.
@@ -318,6 +319,25 @@ const NAME_TRIES = 3;
 // Their name, ticked under her question, is seen this long before her video goes
 const NAME_SEEN_MS = 1000;
 const NAME_GIVEN_KEY = "dh_chat_name_given";
+/* Disha's "welcome back" video call (public/continue.mp4, made lighter: continue-call.mp4): a visitor who chatted
+   before (their name known) and left — the chat closed, or the page left — is welcomed back by her when they open the
+   chat again after a while (CONTINUE_AFTER_MS), each time: she asks whether to carry on or ask something new, her words
+   as captions, then goes back into the profile picture and the chat carries on, with no welcome of its own. */
+const CONTINUE_VIDEO = "/continue-call.mp4";
+// Each word with the second she starts saying it (timed from the video)
+const CONTINUE_WORDS: [string, number][] = [
+  ["Aapka", 0.2], ["phir", 0.88], ["se", 1.1], ["swagat", 1.26], ["hai.", 1.68],
+  ["Kya", 2.52], ["aap", 2.7], ["pichhli", 2.86], ["baatcheet", 3.2], ["aage", 3.7], ["badhana", 4.0], ["chahenge,", 4.38],
+  ["ya", 5.16], ["kuch", 5.26], ["naya", 5.46], ["poochna", 5.78], ["chahenge?", 6.18],
+];
+const CONTINUE_TEXT = CONTINUE_WORDS.map(([word]) => word).join(" ");
+const CONTINUE_LINES = [CONTINUE_WORDS.slice(0, 5), CONTINUE_WORDS.slice(5, 12), CONTINUE_WORDS.slice(12)];
+// She has asked by then: she goes back into the profile picture
+const CONTINUE_ASKED_AT = 7.0;
+// Away this long since they last left the chat: she welcomes them back
+const CONTINUE_AFTER_MS = 5 * 60 * 1000;
+// When they last left the chat after chatting (this browser)
+const LEFT_AT_KEY = "dh_chat_left_at";
 // Her picture, in the header and beside her messages: her head and shoulders down to the waist, from the video
 // (public/disha-avatar-zoom.webp)
 const DISHA_AVATAR = "/disha-avatar-zoom.webp";
@@ -396,6 +416,12 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   const nameVideoElRef = useRef<HTMLVideoElement>(null);
   // She asks their name: the next start of the chat (or call) knows it, and has no welcome of its own
   const nameAskPendingRef = useRef(false);
+  // Her "welcome back" video asks a returning visitor whether to carry on: the next start of the chat (or call) has no
+  // welcome of its own either
+  const continuePendingRef = useRef(false);
+  // Which of her videos is on: asking their name, or welcoming them back
+  const [introKind, setIntroKind] = useState<"name" | "continue">("name");
+  const introKindRef = useRef<"name" | "continue">("name");
   // They have given their name (in this browser): her video doesn't come again
   const nameGivenRef = useRef(localStorage.getItem(NAME_GIVEN_KEY) === "1");
   // She has asked and waits for their name (her question's id in the chat: their answers and the replies come after it),
@@ -781,11 +807,14 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
       // Disha's video asks their name: the backend keeps her question as the welcome, and reads their next message as it
       const askedName = nameAskPendingRef.current;
       nameAskPendingRef.current = false;
+      const continued = continuePendingRef.current;
+      continuePendingRef.current = false;
       const body = {
         sessionId: sessionIdRef.current || undefined,
         lang: langRef.current,
         pageUrl: window.location.pathname,
         askedName: askedName || undefined,
+        continued: continued || undefined,
         browser: browserId(),
       };
       // Tried once more after a moment before saying the chat isn't available (the server may be restarting)
@@ -966,7 +995,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     const how = asks
       ? "Then answer what they asked, in the language of their words (Hindi in Devanagari, never in Urdu letters)."
       : "Then ask how you can help. They said little more than their name, which doesn't show their language: reply in Hindi, in Devanagari, as you asked them in Hindi, unless their words are clearly English.";
-    call.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: `The visitor just told you their name: ${name} (their words: "${words.slice(0, 200)}"). It is saved, so don't call update_visitor. Thank them by name, warmly and briefly. ${how}` }] } });
+    call.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: `The visitor just told you their name: ${name} (their words: "${words.slice(0, 200)}"). It is saved, so don't call update_visitor. Thank them by name, warmly and briefly, in this reply only: never thank them for their name again later in the conversation. ${how}` }] } });
     call.send({ type: "response.create", response: replyHow() });
   };
 
@@ -1422,10 +1451,12 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
 
     // Disha's video has asked their name: no welcome, the call only listens for it (its mic opens once she has finished,
     // so it doesn't take her voice for the visitor's)
-    if (nameAskPendingRef.current) {
+    if (nameAskPendingRef.current || continuePendingRef.current) {
+      const asked = continuePendingRef.current ? CONTINUE_TEXT : NAME_TEXT;
       nameAskPendingRef.current = false;
+      continuePendingRef.current = false;
       choosingRef.current = false;
-      void callPost("turn", { role: "assistant", text: NAME_TEXT, greeting: true }).catch(() => {});
+      void callPost("turn", { role: "assistant", text: asked, greeting: true }).catch(() => {});
       if (dishaAsking()) call.setMuted(true);
       return;
     }
@@ -1505,8 +1536,25 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     activeRef.current = true; // the welcome below is read out before the next render
     if (chatEnded) return; // it stays ended until the visitor resumes it
     // Until they have given their name: Disha's video call asks it, before anything else, each time the chat opens
-    if (!nameGivenRef.current && !teamLiveRef.current && !nameVideoRef.current) {
-      nameAskPendingRef.current = true;
+    let leftAt = 0;
+    try {
+      leftAt = Number(localStorage.getItem(LEFT_AT_KEY) || 0);
+    } catch {
+      // not remembered
+    }
+    const welcomeBack = nameGivenRef.current && leftAt > 0 && Date.now() - leftAt > CONTINUE_AFTER_MS;
+    if (!teamLiveRef.current && !nameVideoRef.current && (!nameGivenRef.current || welcomeBack)) {
+      const kind = nameGivenRef.current ? "continue" : "name";
+      introKindRef.current = kind;
+      setIntroKind(kind);
+      if (kind === "continue") {
+        continuePendingRef.current = true;
+        try {
+          localStorage.removeItem(LEFT_AT_KEY);
+        } catch {
+          // not remembered
+        }
+      } else nameAskPendingRef.current = true;
       nameVideoRef.current = true;
       nameAskedRef.current = false;
       setNameAskedId(null);
@@ -1523,9 +1571,36 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   // Her question goes in the chat, once: asked again, it moves to the bottom instead of being added again
   const keepNameQuestion = () => {
     const id = ++idRef.current;
-    setMessages((prev) => [...prev.filter((m) => !(m.from === "bot" && m.text === NAME_TEXT)), { id, from: "bot", text: NAME_TEXT, at: Date.now() }]);
+    const text = introKindRef.current === "continue" ? CONTINUE_TEXT : NAME_TEXT;
+    setMessages((prev) => [...prev.filter((m) => !(m.from === "bot" && m.text === text)), { id, from: "bot", text, at: Date.now() }]);
     return id;
   };
+
+  /* They chatted and then left (closed the chat, or left the page): remembered, so her "welcome back" video greets them
+     when they open the chat again after a while */
+  const chattedRef = useRef(false);
+  chattedRef.current = messages.some((m) => m.from === "user");
+  const rememberLeft = () => {
+    if (!chattedRef.current || !nameGivenRef.current) return;
+    try {
+      localStorage.setItem(LEFT_AT_KEY, String(Date.now()));
+    } catch {
+      // not remembered
+    }
+  };
+  const rememberLeftRef = useRef(rememberLeft);
+  rememberLeftRef.current = rememberLeft;
+  // (only once the chat has been open on this page: loading a page with the chat closed isn't leaving it)
+  const openedHereRef = useRef(false);
+  useEffect(() => {
+    const leave = () => openedHereRef.current && rememberLeftRef.current();
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, []);
+  useEffect(() => {
+    if (isOpen) openedHereRef.current = true;
+    else if (openedHereRef.current) rememberLeftRef.current();
+  }, [isOpen]);
 
   /* She has asked their name: her video stays, held on her last frame with her question as the caption, until they give
      it. The box to type it in shows under her, and in a call the mic opens now (also after she has been heard again). */
@@ -1684,9 +1759,11 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     return () => clearInterval(timer);
   }, []);
 
-  // This browser remembers they gave their name, but the chat it was given in may be gone since (deleted or closed in
-  // the admin): checked once when the chat loads, so Disha asks again on this opening
-  useEffect(() => {
+  /* This browser remembers they gave their name, but the chat it was given in may be gone since (deleted or closed in
+     the admin): checked when the page loads, each time they come back to the tab and when the chat is closed — ahead of
+     the next opening, so Disha's video comes at once then (not after a check), asking their name again */
+  const checkNameGivenRef = useRef(() => {});
+  checkNameGivenRef.current = () => {
     if (!nameGivenRef.current) return;
     const sessionId = sessionIdRef.current;
     if (!sessionId) {
@@ -1699,9 +1776,20 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
         if (res.data?.data?.knowsName === false && sessionIdRef.current === sessionId) forgetNameGiven();
       })
       .catch(() => undefined);
-    // Once, when the chat loads
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  };
+  useEffect(() => {
+    checkNameGivenRef.current();
+    const back = () => document.visibilityState === "visible" && checkNameGivenRef.current();
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+    };
   }, []);
+  useEffect(() => {
+    if (!isOpen) checkNameGivenRef.current();
+  }, [isOpen]);
 
   const openedAtOnceRef = useRef(false);
   useEffect(() => {
@@ -1907,7 +1995,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     setTimeout(() => {
       setClosing(false);
       setIsOpen(false);
-    }, 420);
+    }, 300);
   };
 
   // "11:30 AM" under a bubble
@@ -1955,21 +2043,20 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
         .dh-msg-in { animation: dhMsgIn .36s cubic-bezier(.2,.9,.3,1.2) both; transform-origin: bottom left; }
         .dh-msg-in.dh-mine { transform-origin: bottom right; }
         .dh-dot { animation: dhDot 1.2s infinite ease-in-out; }
-        /* Opening and closing like a Mac app: the window pours out of the button below it (narrow where it meets the
-           button) and is drawn back into it */
+        /* Opening and closing like a Mac app: the window zooms out of the button below it — small, soft and faded at
+           first, then settling into place with a gentle spring — and back into it, quicker, when it closes */
         @keyframes dhGenieIn {
-          0% { opacity: 0; transform: translateY(8%) scale(.1, .04); clip-path: polygon(0 0, 100% 0, 96% 100%, 78% 100%); }
-          35% { opacity: 1; transform: translateY(3%) scale(.6, .45); clip-path: polygon(0 0, 100% 0, 98% 100%, 45% 100%); }
-          70% { transform: scale(1.012, 1.02); clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
-          100% { opacity: 1; transform: none; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
+          0% { opacity: 0; transform: translate3d(0, 24px, 0) scale(.55); filter: blur(10px); border-radius: 40px; }
+          55% { opacity: 1; filter: blur(0); }
+          80% { transform: translate3d(0, -3px, 0) scale(1.008); }
+          100% { opacity: 1; transform: none; filter: none; }
         }
         @keyframes dhGenieOut {
-          0% { opacity: 1; transform: none; clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
-          40% { opacity: 1; transform: translateY(2%) scale(.92, .8); clip-path: polygon(0 0, 100% 0, 98% 100%, 50% 100%); }
-          100% { opacity: 0; transform: translateY(8%) scale(.08, .03); clip-path: polygon(0 0, 100% 0, 96% 100%, 82% 100%); }
+          0% { opacity: 1; transform: none; filter: none; }
+          100% { opacity: 0; transform: translate3d(0, 28px, 0) scale(.5); filter: blur(8px); border-radius: 40px; }
         }
-        .dh-genie-in { animation: dhGenieIn .62s cubic-bezier(.22,.9,.25,1) backwards; transform-origin: 88% calc(100% + 64px); }
-        .dh-genie-out { animation: dhGenieOut .42s cubic-bezier(.55,0,.8,.3) forwards; transform-origin: 88% calc(100% + 64px); }
+        .dh-genie-in { animation: dhGenieIn .5s cubic-bezier(.16,1,.3,1) backwards; transform-origin: 88% calc(100% + 64px); will-change: transform, opacity, filter; }
+        .dh-genie-out { animation: dhGenieOut .3s cubic-bezier(.5,0,.75,0) forwards; transform-origin: 88% calc(100% + 64px); will-change: transform, opacity, filter; }
         @media (max-width: 639px) { .dh-genie-in, .dh-genie-out { transform-origin: 85% 100%; } }
         @media (prefers-reduced-motion: reduce) { .dh-genie-in, .dh-genie-out { animation-duration: .01s; } }
       `}</style>
@@ -1990,16 +2077,19 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
               <div ref={nameVideoBoxRef} className="absolute inset-0 z-[60] overflow-hidden bg-[#0A2050]">
                 <video
                   ref={nameVideoElRef}
-                  src={NAME_VIDEO}
+                  src={introKind === "continue" ? CONTINUE_VIDEO : NAME_VIDEO}
                   playsInline
                   preload="auto"
                   className="absolute inset-0 h-full w-full origin-top-left object-cover"
                   onTimeUpdate={(e) => {
                     const at = e.currentTarget.currentTime;
                     setNameVideoTime(at);
-                    if (at >= NAME_ASKED_AT) holdNameVideo();
+                    // (welcoming them back: once she has asked, she goes back into the profile picture)
+                    if (introKind === "continue") {
+                      if (at >= CONTINUE_ASKED_AT) finishNameVideo();
+                    } else if (at >= NAME_ASKED_AT) holdNameVideo();
                   }}
-                  onEnded={() => holdNameVideo()}
+                  onEnded={() => (introKind === "continue" ? finishNameVideo() : holdNameVideo())}
                   onError={() => finishNameVideo()}
                 />
                 <div className="absolute inset-x-0 top-0 flex items-center gap-2.5 bg-gradient-to-b from-[#0A2050]/90 via-[#0A2050]/50 to-transparent px-4 pb-10 pt-3.5 text-white">
@@ -2059,7 +2149,9 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                       </p>
                     );
                   }
-                  const line = NAME_LINES.find((words, i) => nameVideoTime >= words[0][1] - 0.15 && nameVideoTime < (NAME_LINES[i + 1]?.[0][1] ?? NAME_ASKED_AT + 1) - 0.15);
+                  const lines = introKind === "continue" ? CONTINUE_LINES : NAME_LINES;
+                  const askedAt = introKind === "continue" ? CONTINUE_ASKED_AT : NAME_ASKED_AT;
+                  const line = lines.find((words, i) => nameVideoTime >= words[0][1] - 0.15 && nameVideoTime < (lines[i + 1]?.[0][1] ?? askedAt + 1) - 0.15);
                   // The word she is saying now (the last one she has started) in orange, those before it in white
                   const now = line ? line.reduce((latest, [, at], i) => (nameVideoTime >= at ? i : latest), -1) : -1;
                   return line ? (
