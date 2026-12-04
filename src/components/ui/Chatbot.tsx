@@ -7,7 +7,6 @@ import { AudioLines, Ban, Bell, BellOff, Check, Download, Headset, Mic, MicOff, 
 
 import { api, API_URL } from "@/lib/api";
 import { isAbusive } from "@/lib/chatGuards";
-import { toRoman } from "@/lib/roman";
 import { canCall, openCall, type Call } from "@/lib/chatCall";
 import { prepareVoices, speak, stopSpeaking, unlockVoice } from "@/lib/chatVoice";
 
@@ -168,6 +167,7 @@ interface Message extends Reply {
 }
 interface ChatResponse {
   sessionId: string;
+  look?: ChatLook; // admin → Chatbot Settings: the chat window's name, picture and background
   knowsName?: boolean; // the visitor has given their name in this chat
   lang?: Lang;
   replies: Reply[];
@@ -206,6 +206,12 @@ interface CallStart {
   choiceGreeting?: string; // the same welcome, asking whether they'd rather talk or type
   history: HistoryItem[];
   maxSeconds: number;
+  look?: ChatLook;
+  // admin → Chatbot Settings → Voice Call: a quiet call goes on hold after holdAfterSeconds (0: never by itself, then it
+  // ends after idleSeconds), and a call on hold ends after holdMinutes
+  holdMinutes?: number;
+  holdAfterSeconds?: number;
+  idleSeconds?: number;
   knowsName?: boolean; // the visitor's name is already known (from earlier in this chat)
   goodbye?: { en: string; hi: string }; // the ending message the team set (admin: AI Training)
 }
@@ -214,6 +220,7 @@ interface CallEvent {
   item_id?: string;
   delta?: string;
   part?: number; // which sentence of her reply (a pipeline call)
+  blockedFor?: number; // pipeline.paused: how long the chat stays closed (ms)
   transcript?: string;
   logprobs?: Array<{ logprob: number }>; // how sure the transcriber was of each word
   text?: string;
@@ -273,8 +280,9 @@ const botSaysGoodbye = (text: string) => /have a (great|good|nice|lovely) day|go
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // A modern city in the brand's blues with an orange sun behind it (public/assets/chatbot/skyline.svg)
 const CHAT_SKYLINE = "/assets/chatbot/skyline.svg";
-/* Behind the messages: a warm morning sky turning a soft blue, the orange light of the sun in the top corner, and the
-   city along the foot. It stays put while the messages scroll. */
+/* Behind the messages (admin → Chatbot Settings → Chat Window): "default", a warm morning sky turning a soft blue, the
+   orange light of the sun in the top corner, and the city along the foot; "blueprint", a drawing sheet's fine dot grid
+   in soft blue with the brand's two lights; "white". It stays put while the messages scroll. */
 const CHAT_BACKDROP = {
   backgroundColor: "#f3f6fb",
   backgroundImage: [
@@ -287,6 +295,21 @@ const CHAT_BACKDROP = {
   backgroundRepeat: "no-repeat",
   backgroundAttachment: "scroll",
 } as const;
+const BLUEPRINT_BACKDROP = {
+  backgroundColor: "#f3f7fc",
+  backgroundImage: [
+    "radial-gradient(55% 32% at 100% 0%, rgba(253,110,21,0.12), transparent 70%)",
+    "radial-gradient(65% 40% at 0% 100%, rgba(19,70,152,0.14), transparent 70%)",
+    "radial-gradient(rgba(19,70,152,0.18) 1px, transparent 1.4px)",
+    "linear-gradient(rgba(19,70,152,0.05) 1px, transparent 1px)",
+    "linear-gradient(90deg, rgba(19,70,152,0.05) 1px, transparent 1px)",
+  ].join(", "),
+  backgroundSize: "100% 100%, 100% 100%, 16px 16px, 80px 80px, 80px 80px",
+  backgroundAttachment: "scroll",
+} as const;
+const WHITE_BACKDROP = { backgroundColor: "#ffffff" } as const;
+const BACKDROPS = { default: CHAT_BACKDROP, blueprint: BLUEPRINT_BACKDROP, white: WHITE_BACKDROP } as const;
+type ChatLook = { name: string; avatar: string; background: keyof typeof BACKDROPS };
 // The header: navy, with a warm orange light in its corner and a faint dot pattern
 const HEADER_BACKDROP = {
   backgroundImage: [
@@ -379,16 +402,15 @@ const isPhoto = (file: { href: string; type?: string; label?: string }) => (file
 const FAINT_LEVEL = 0.004; // below this the mic is hearing nothing at all
 const MIC_SILENT_NOTE_MS = 10000;
 // Nobody talking in a call: halfway she asks whether they are still there, then it goes on hold (as in Moksha Voyage)
+// (until the call brings admin → Chatbot Settings → Voice Call)
 const HOLD_AFTER_MS = 30000;
 const HOLD_MINUTES = 3; // a call on hold ends after this long, unless they tap Resume
+const CALL_IDLE_MS = 120000; // with no hold by itself: a call nobody speaks in ends after this
 const CALL_ENDING_WARNING_S = 30; // the assistant says so this long before the call's time limit
 const CHAT_END_AFTER_GOODBYE_MS = 10000; // the chat ends this long after the goodbye, unless the visitor carries on
 const END_AFTER_GOODBYE_MS = 15000; // if the "finished speaking" event never comes
 const TEAM_CHECK_MS = 4000; // while the chat is open, how often it checks for messages from the team
 
-// Spoken Hindi comes in Devanagari or Urdu letters; the chat shows it in Roman letters (Hinglish), as the backend
-// rewrites it. Until then the bubble shows "listening" or "typing". (Marathi and others come back as they are.)
-const REWRITTEN_SCRIPTS = /[\u0900-\u097F\u0600-\u06FF\u0A00-\u0A7F]/;
 
 // A cough, a click or chopped sound comes back from the transcriber as words of any language (Japanese, Korean, Welsh…).
 // Those are never shown or answered. Letters of languages spoken by this site's visitors are allowed; the rest aren't.
@@ -464,6 +486,9 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   const [speaking, setSpeaking] = useState(false);
   const [callState, setCallState] = useState<"off" | "connecting" | "on">("off");
   const [micMuted, setMicMuted] = useState(false);
+  // The chat window's name, picture and background, as set in admin → Chatbot Settings (Disha's until it comes)
+  const [look, setLook] = useState<ChatLook | null>(null);
+  const botAvatar = look?.avatar || DISHA_AVATAR;
   const micMutedRef = useRef(false);
   micMutedRef.current = micMuted;
   // Hold: she stops and the mic goes off; Resume carries on where they left off
@@ -473,6 +498,10 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   // She has asked "are you still there?" since they last said anything
   const askedStillThereRef = useRef(false);
   const toggleHoldRef = useRef<() => void>(() => {});
+  // This call's rules for quiet and hold (admin → Chatbot Settings → Voice Call)
+  const holdMinutesRef = useRef(HOLD_MINUTES);
+  const holdAfterMsRef = useRef(HOLD_AFTER_MS);
+  const idleMsRef = useRef(CALL_IDLE_MS);
   const [canTalk] = useState(canCall);
   const [voiceNote, setVoiceNote] = useState("");
   // Someone from the team has taken the chat over in the admin: the assistant is quiet and their messages appear here
@@ -537,15 +566,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     }
   }, [isOpen, isMinimized]);
 
-  // The call also ends when the visitor goes to another tab: the mic shouldn't stay on unseen
-  useEffect(() => {
-    const onVisibility = () => {
-      if (!document.hidden || !callRef.current) return;
-      endCallRef.current();
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, []);
+  // Going to another tab doesn't end the call (as in Moksha Voyage): she goes on talking and listening; Hold or End
+  // stops it, and a quiet call goes on hold by itself
 
   // Mic messages ("didn't hear anything") fade after a few seconds
   useEffect(() => {
@@ -741,6 +763,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   };
 
   const applyResponse = (data: ChatResponse) => {
+    if (data.look) setLook(data.look);
     rememberChat(data.sessionId, data.lang);
     if (data.knowsName) markNameGiven();
     else if (data.knowsName === false) forgetNameGiven();
@@ -1003,9 +1026,9 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   const showBotParts = (itemId: string) => {
     const parts = botPartsRef.current.get(itemId);
     if (!parts) return;
+    // (as said: Hindi in Devanagari, as in Moksha Voyage)
     const text = parts.said
-      // (Urdu or Punjabi letters wait for the server's Hinglish: no quick reading of them)
-      .map((said, i) => (said === undefined ? "" : parts.roman[i] || (/[\u0600-\u06FF\u0A00-\u0A7F]/.test(said) ? "" : toRoman(said))))
+      .map((said) => said || "")
       .filter(Boolean)
       .join(" ");
     updateBubble(itemId, "bot", () => ({ text }));
@@ -1017,9 +1040,11 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     choosingRef.current = false;
     heardRef.current.delete(itemId);
     const askingName = nameAskedRef.current && !nameKnownRef.current;
-    const waits = REWRITTEN_SCRIPTS.test(text);
-    // Hindi waits (as "listening") until the backend has written it in Roman letters
+    // Shown at once as written (Hindi in Devanagari); only Urdu letters wait for the backend's Devanagari
+    const waits = /[\u0600-\u06FF]/.test(text);
     if (!waits) updateBubble(itemId, "user", () => ({ text, live: false }));
+    // Their sentence is in the chat: the "sent" pop, as in the typed chat
+    if (activeRef.current && !dishaAsking()) playSent();
     try {
       const saved = await callPost<{ flagged?: boolean; say?: string; blocked?: boolean; blockedFor?: number; text?: string; lang?: Lang; finished?: boolean; name?: string; asks?: boolean }>("turn", {
         role: "user",
@@ -1042,9 +1067,9 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     }
   };
 
-  // The assistant's words: saved, and shown once they are in the chat's script (Hindi in Roman letters)
+  // The assistant's words: saved, and shown as she said them (Hindi in Devanagari, as in Moksha Voyage)
   const assistantSaid = async (itemId: string, text: string, greeting: boolean) => {
-    const waits = REWRITTEN_SCRIPTS.test(text);
+    const waits = /[\u0600-\u06FF]/.test(text);
     if (!waits) updateBubble(itemId, "bot", () => ({ text, live: false }));
     else rewritingRef.current.add(itemId);
     let shown = text;
@@ -1177,12 +1202,18 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
         lastSpeechMsRef.current = Date.now() - speechStartedAtRef.current;
         if (closingModeRef.current) startClosing();
         break;
+      // Paused for off-topic messages (admin → Chatbot Settings → Other Questions): her line is said, then the call ends
+      // and the chat stays closed for the time set
+      case "pipeline.paused":
+        blockChat(typeof event.blockedFor === "number" ? event.blockedFor : undefined);
+        endAfterSpeechRef.current = true;
+        break;
       case "pipeline.heard": {
-        // Their words appear as they speak: Hindi in Roman letters for now, the proper Hinglish follows when they finish.
-        // Other scripts while they speak are the live recognizer guessing: typing dots until the sentence is written down
+        // Their words appear as they speak, as written (Hindi in Devanagari, as in Moksha Voyage). Urdu letters or another
+        // script while they speak are the live recognizer guessing: typing dots until the sentence is written down
         const heard = event.text || "";
-        if (!event.item_id || /[\u0600-\u06FF\u0A00-\u0A7F]/.test(heard) || FOREIGN_LETTERS.test(heard)) break;
-        const shown = toRoman(heard);
+        if (!event.item_id || /[\u0600-\u06FF]/.test(heard) || FOREIGN_LETTERS.test(heard)) break;
+        const shown = heard;
         // Abusive words are never shown, not even for a moment
         updateBubble(event.item_id, "user", () => ({ text: isAbusive(shown) ? "" : shown }));
         break;
@@ -1219,15 +1250,6 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
           showBotParts(event.item_id);
         }
         break;
-      // A sentence of hers in proper Hinglish (from the server): it takes the place of the quick one
-      case "pipeline.text":
-        if (event.item_id && typeof event.part === "number" && event.text) {
-          const parts = botPartsRef.current.get(event.item_id) || { said: [], roman: [] };
-          parts.roman[event.part] = event.text;
-          botPartsRef.current.set(event.item_id, parts);
-          if (parts.said[event.part] !== undefined) showBotParts(event.item_id);
-        }
-        break;
       case "response.output_audio_transcript.done": {
         // Told to "say exactly" a line, the model sometimes writes its quotes too
         const text = (event.transcript || "").trim().replace(/^["“”']+|["“”']+$/g, "").trim();
@@ -1240,6 +1262,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
           goodbyeSaidRef.current = true;
           closeAfterSpeechRef.current = true;
         }
+        // Her line has been said: the "new message" chime, as in Moksha Voyage
+        if (text && activeRef.current && !dishaAsking()) playIncoming();
         if (text) void assistantSaid(event.item_id, text, greeting);
         else updateBubble(event.item_id, "bot", () => ({ live: false }));
         break;
@@ -1402,6 +1426,11 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     const { greeting, choiceGreeting, maxSeconds, knowsName, goodbye } = start as CallStart;
     if (goodbye?.en) goodbyeRef.current = goodbye;
     nameKnownRef.current = Boolean(knowsName);
+    const rules = start as CallStart;
+    if (rules.look) setLook(rules.look);
+    holdMinutesRef.current = rules.holdMinutes || HOLD_MINUTES;
+    holdAfterMsRef.current = typeof rules.holdAfterSeconds === "number" ? rules.holdAfterSeconds * 1000 : HOLD_AFTER_MS;
+    idleMsRef.current = rules.idleSeconds ? rules.idleSeconds * 1000 : CALL_IDLE_MS;
     if (knowsName) markNameGiven();
     else if (knowsName === false) forgetNameGiven();
     nameAsksRef.current = 0;
@@ -1418,14 +1447,20 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
       }
       if (onHoldRef.current) {
         // On hold too long: the call ends
-        if (now - holdSinceRef.current > HOLD_MINUTES * 60000) {
-          endCall(copy().callHoldEnded(HOLD_MINUTES));
+        if (now - holdSinceRef.current > holdMinutesRef.current * 60000) {
+          endCall(copy().callHoldEnded(holdMinutesRef.current));
           return;
         }
       } else if (speakingRef.current || nameVideoRef.current) {
         // She is still talking (or her video is): their silence counts from when she stops
         lastActivityRef.current = now;
-      } else if (now - lastActivityRef.current > HOLD_AFTER_MS / 2) {
+      } else if (!holdAfterMsRef.current) {
+        // No hold by itself (admin set 0): a call nobody speaks in ends
+        if (now - lastActivityRef.current > idleMsRef.current) {
+          endCall(copy().callIdle);
+          return;
+        }
+      } else if (now - lastActivityRef.current > holdAfterMsRef.current / 2) {
         // Nobody has said anything for a while: she asks once whether they are still there; then the call goes on hold
         if (askedStillThereRef.current || micMutedRef.current) toggleHoldRef.current();
         else {
@@ -1904,7 +1939,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     let streamedId = 0;
     const showSoFar = (soFar: string) => {
       if (!aliveRef.current || !soFar.trim()) return;
-      const shown = toRoman(soFar);
+      const shown = soFar;
       if (!streamedId) {
         const id = ++idRef.current;
         streamedId = id;
@@ -2008,7 +2043,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
 
   // Disha's video is waiting for their name: only the box to type it in shows, over her video
   const waitingForName = nameAskedId !== null && nameVideo;
-  const placeholder = blocked ? t.blockedPlaceholder : teamLive ? t.teamPlaceholder : callState === "connecting" ? t.connecting : inCall ? (onHold ? t.onHoldHint(HOLD_MINUTES) : micMuted ? t.muted : speaking ? t.interruptHint : t.listening) : t.placeholder;
+  const placeholder = blocked ? t.blockedPlaceholder : teamLive ? t.teamPlaceholder : callState === "connecting" ? t.connecting : inCall ? (onHold ? t.onHoldHint(holdMinutesRef.current) : micMuted ? t.muted : speaking ? t.interruptHint : t.listening) : t.placeholder;
 
   const typingDots = ["#134698", "#3d6fd6", "#fd6e15"].map((color, i) => (
     <span key={color} className="dh-dot h-2 w-2 rounded-full" style={{ background: color, animationDelay: `${i * 0.16}s` }} />
@@ -2175,7 +2210,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                   className={`flex h-[46px] w-[46px] items-center justify-center overflow-hidden rounded-full bg-white ring-2 ring-[#fd6e15]/70 ${avatarLanding ? "dh-land" : ""}`}
                 >
                   {/* Disha, the assistant: her video call opens out of this picture and goes back into it */}
-                  <Image src={DISHA_AVATAR} alt="Disha" width={46} height={46} className="h-full w-full object-cover" />
+                  <Image src={botAvatar} alt="Disha" width={46} height={46} unoptimized={Boolean(look?.avatar)} className="h-full w-full object-cover" />
                 </span>
                 <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5" title={t.online}>
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#34d399] opacity-60" />
@@ -2183,7 +2218,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                 </span>
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[16px] font-bold leading-tight text-white">{teamLive ? t.teamTitle : t.title}</p>
+                <p className="truncate text-[16px] font-bold leading-tight text-white">{teamLive ? t.teamTitle : look?.name || t.title}</p>
                 <p className={`truncate text-[11px] ${(isTyping && !inCall) || teamLive ? "font-semibold text-[#86efac]" : "text-white/80"}`}>
                   {teamLive ? t.teamSubtitle : onHold && inCall ? t.onHold : isTyping && !inCall ? t.typing : t.subtitle}
                 </p>
@@ -2222,7 +2257,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                   ref={scrollRef}
                   data-lenis-prevent
                   className="dh-body-in relative flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3.5 pt-7 pb-7"
-                  style={CHAT_BACKDROP}
+                  style={BACKDROPS[look?.background || "default"] || CHAT_BACKDROP}
                 >
 
                   <div className="relative space-y-2.5">
@@ -2272,7 +2307,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                       ) : m.from === "bot" ? (
                         <div key={m.id} className="dh-msg-in flex items-start gap-2">
                           <span className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-[#fd6e15]/40 shadow-sm ${showAvatar(i) ? "" : "invisible"}`}>
-                            <Image src={DISHA_AVATAR} alt="" width={36} height={36} className="h-full w-full object-cover" />
+                            <Image src={botAvatar} alt="" width={36} height={36} unoptimized={Boolean(look?.avatar)} className="h-full w-full object-cover" />
                           </span>
                           <div className="min-w-0 max-w-[82%]">
                             <div className={`relative rounded-[18px] bg-white px-3.5 py-2.5 text-[13.5px] leading-[1.55] text-[#1f2d44] shadow-[0_3px_10px_-4px_rgba(10,43,94,0.22)] ring-1 ring-[#e4eaf4] ${showAvatar(i) ? "rounded-tl-[5px]" : ""}`}>
@@ -2329,7 +2364,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                     {(isTyping || callState === "connecting") && (
                       <div className="dh-msg-in flex items-center gap-2" aria-live="polite" aria-label="DH Assist is typing">
                         <span className={`flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-[#fd6e15]/40 shadow-sm ${messages[messages.length - 1]?.from === "bot" ? "invisible" : ""}`}>
-                          <Image src={DISHA_AVATAR} alt="" width={36} height={36} className="h-full w-full object-cover" />
+                          <Image src={botAvatar} alt="" width={36} height={36} unoptimized={Boolean(look?.avatar)} className="h-full w-full object-cover" />
                         </span>
                         <span className="dh-typing flex items-center gap-1.5 rounded-[18px] rounded-tl-[6px] bg-white px-4 py-3 ring-1 ring-[#e4eaf4]">{typingDots}</span>
                       </div>
@@ -2339,7 +2374,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                     {onHold && inCall && (
                       <div role="status" className="dh-msg-in flex items-center gap-2">
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-[#fd6e15]/40 shadow-sm">
-                          <Image src={DISHA_AVATAR} alt="" width={36} height={36} className="h-full w-full object-cover" />
+                          <Image src={botAvatar} alt="" width={36} height={36} unoptimized={Boolean(look?.avatar)} className="h-full w-full object-cover" />
                         </span>
                         <div className="flex min-w-0 max-w-[82%] items-center gap-2 rounded-[16px] rounded-tl-[6px] border border-[#fd6e15]/40 bg-[#fff4ec] py-1.5 pl-3 pr-1.5 shadow-[0_1px_3px_rgba(10,30,74,0.10)]">
                           <p className="text-[12.5px] font-medium leading-snug text-[#0A2B5E]">{t.holdNote}</p>

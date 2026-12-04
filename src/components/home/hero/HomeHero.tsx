@@ -294,7 +294,7 @@ const HomeHero = ({ data = DEFAULT_HOME_HERO }: { data?: HomeHeroContent }) => {
             {/* Heading with 3D Tilt Reveal and 3D Text Shadow Effect matching Bharat */}
             {/* Slide title: styled text, not a heading (the home page's H1 is "Turnkey Spaces for Every Business") */}
             <p
-              className="text-[34px] sm:text-[42px] lg:text-[46px] xl:text-[52px] 2xl:text-[56px] font-black uppercase leading-[1.02] tracking-[-0.01em] mb-2 sm:mb-2.5 [perspective:800px]"
+              className="text-[30px] sm:text-[38px] lg:text-[42px] xl:text-[47px] 2xl:text-[50px] font-black uppercase leading-[1.02] tracking-[-0.01em] mb-2 sm:mb-2.5 [perspective:800px]"
               style={{
                 textShadow: "1px 1px 2px rgba(0,0,0,0.8), 0 3px 8px rgba(0,0,0,0.6)",
               }}
