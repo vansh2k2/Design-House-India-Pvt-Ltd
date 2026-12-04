@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { AudioLines, Ban, Bell, BellOff, Download, Headset, Mic, MicOff, Minus, PhoneOff, Send, Volume2, VolumeX, X } from "lucide-react";
+import { AudioLines, Ban, Bell, BellOff, Check, Download, Headset, Mic, MicOff, Minus, PhoneOff, Send, Volume2, VolumeX, X } from "lucide-react";
 
 import { api, API_URL } from "@/lib/api";
 import { isAbusive } from "@/lib/chatGuards";
@@ -66,6 +66,8 @@ const COPY = {
     teamLeft: "The team has left the chat. DH Assist will reply from here.",
     teamPlaceholder: "Message our team...",
     teamFooter: "You're chatting with a person from Design House",
+    nameHintType: "Type your name below 👇",
+    nameHintTalk: "Say your name, or type it below 👇",
   },
   // Hindi as people type it in chats (Roman letters), like the assistant's own Hindi
   hi: {
@@ -116,6 +118,8 @@ const COPY = {
     teamLeft: "Team chat se chali gayi. Ab DH Assist jawab degi.",
     teamPlaceholder: "Hamari team ko likhiye...",
     teamFooter: "Aap Design House ki team se baat kar rahe hain",
+    nameHintType: "Neeche apna naam likhiye 👇",
+    nameHintTalk: "Apna naam boliye, ya neeche likhiye 👇",
   },
 };
 
@@ -255,9 +259,10 @@ const CHAT_BACKDROP = {
 
 /* Disha's video call, the first time the chat opens on a page (public/name.mp4, made lighter: name-call.mp4, with her
    own voice), as on the Moksha Voyage site: she thanks the visitor and asks their name, her words as captions as she
-   says them. Then the chat (or the call) waits for their name, with no welcome of its own. It comes each time the chat
-   opens until they have given their name (remembered in this browser: NAME_GIVEN_KEY). It opens out of the profile
-   picture in the header, and closes back into it, so they can see where she went. */
+   says them. Then she stays on screen, held on her last frame, until they give their name (typed in the box under her,
+   or said in the call); the chat has no welcome of its own. It comes each time the chat opens until they have given
+   their name (remembered in this browser: NAME_GIVEN_KEY). It opens out of the profile picture in the header, and
+   closes back into it, so they can see where she went. */
 const NAME_VIDEO = "/name-call.mp4";
 // Each word with the second she starts saying it (timed from the video: its words, fitted to its own pauses)
 const NAME_WORDS: [string, number][] = [
@@ -267,8 +272,12 @@ const NAME_WORDS: [string, number][] = [
 const NAME_TEXT = NAME_WORDS.map(([word]) => word).join(" ");
 // Her two sentences, each shown while she says it
 const NAME_LINES = [NAME_WORDS.slice(0, 7), NAME_WORDS.slice(7)];
-// She has asked by then: the video call closes and the chat takes over
+// She has asked by then: the video holds there and waits for their name
 const NAME_ASKED_AT = 6.7;
+// Answered this many times without a name, she stops waiting and the chat carries on (as the backend stops asking)
+const NAME_TRIES = 3;
+// Their name, ticked under her question, is seen this long before her video goes
+const NAME_SEEN_MS = 1000;
 const NAME_GIVEN_KEY = "dh_chat_name_given";
 // Her picture, in the header and beside her messages: her head and shoulders down to the waist, from the video
 // (public/disha-avatar-zoom.webp)
@@ -348,6 +357,17 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   const nameAskPendingRef = useRef(false);
   // They have given their name (in this browser): her video doesn't come again
   const nameGivenRef = useRef(localStorage.getItem(NAME_GIVEN_KEY) === "1");
+  // She has asked and waits for their name (her question's id in the chat: their answers and the replies come after it),
+  // how long her call has been on, and the height of the box under her where they type it
+  const [nameAskedId, setNameAskedId] = useState<number | null>(null);
+  const nameAskedRef = useRef(false);
+  const [nameCallSeconds, setNameCallSeconds] = useState(0);
+  // Their name was taken: it shows ticked under her question for a moment (NAME_SEEN_MS) before her video goes
+  const [nameTaken, setNameTaken] = useState(false);
+  const [composerHeight, setComposerHeight] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  // Her own voice is playing: the chat stays quiet (once she has asked, replies to their answers are heard as usual)
+  const dishaAsking = () => nameVideoRef.current && !nameAskedRef.current;
   const nameVideoBoxRef = useRef<HTMLDivElement>(null);
   const avatarRef = useRef<HTMLSpanElement>(null);
   // She has just gone back into the profile picture: it glows for a moment
@@ -540,7 +560,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   // Reads a line aloud, unless voice replies are off or the chat is closed. In a call the assistant speaks for itself.
   const readOut = async (line: Reply) => {
     // While Disha's video call is on, she is the one speaking: the chat behind her stays quiet
-    if (!voiceOnRef.current || !activeRef.current || callRef.current || nameVideoRef.current) return;
+    if (!voiceOnRef.current || !activeRef.current || callRef.current || dishaAsking()) return;
     await sleep(150);
     if (!activeRef.current || callRef.current) return;
     const spoken = line.spoken || [line.title, line.text].filter(Boolean).join(". ");
@@ -566,7 +586,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
           return line.greeting && last?.from === "bot" && last.greeting ? [...prev.slice(0, -1), bubble] : [...prev, bubble];
         });
         // A reply that arrives while the chat is closed (or during Disha's video call) just waits in the chat, silently
-        if (activeRef.current && !nameVideoRef.current) playIncoming();
+        if (activeRef.current && !dishaAsking()) playIncoming();
         // Let the next message wait until this one has been spoken
         await readOut(line);
         await sleep(280);
@@ -587,7 +607,11 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     history?.forEach((m) => m.from === "agent" && m.at && teamSeenRef.current.add(m.at));
     // The same line said twice in a row (her name question, asked on each opening) shows once
     const once = history?.filter((m, i) => !(i > 0 && m.from === "bot" && history[i - 1].from === "bot" && m.text === history[i - 1].text));
-    if (!chatLoadedRef.current && once?.length) setMessages(once.map((m) => ({ ...m, id: ++idRef.current })));
+    if (!chatLoadedRef.current && once?.length) {
+      setMessages(once.map((m) => ({ ...m, id: ++idRef.current })));
+      // Came after Disha had asked (a slow start): her question stays the last thing, and what is older isn't an answer
+      if (nameAskedRef.current) setNameAskedId(keepNameQuestion());
+    }
     chatLoadedRef.current = true;
   };
 
@@ -624,11 +648,26 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     if (nameGivenRef.current) return;
     nameGivenRef.current = true;
     localStorage.setItem(NAME_GIVEN_KEY, "1");
+    // Her video was waiting for it: their name shows ticked under her question for a moment, then it goes (still asking,
+    // it goes once she has finished: holdNameVideo)
+    if (nameAskedRef.current) {
+      setNameTaken(true);
+      setTimeout(() => finishNameVideoRef.current(), NAME_SEEN_MS);
+    }
+  };
+
+  // The chat doesn't know their name after all (it was deleted or closed in the admin, or is a new one): the browser
+  // forgets it too, so Disha's video asks it again
+  const forgetNameGiven = () => {
+    if (!nameGivenRef.current) return;
+    nameGivenRef.current = false;
+    localStorage.removeItem(NAME_GIVEN_KEY);
   };
 
   const applyResponse = (data: ChatResponse) => {
     rememberChat(data.sessionId, data.lang);
     if (data.knowsName) markNameGiven();
+    else if (data.knowsName === false) forgetNameGiven();
     if (data.blocked) blockChat(data.blockedFor);
     else {
       setBlocked(false);
@@ -854,22 +893,57 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     if (say) sayInstead(say);
   };
 
-  // The visitor finished a sentence: it is saved, and checked for abuse by the word list
+  // Something was said and the name isn't known: the reply that asks for it (the call won't reply by itself)
+  const askNameStep = () => {
+    if (!choosingRef.current) nameAsksRef.current += 1; // answering "talk or type?" isn't a try at the name
+    if (nameAsksRef.current > MAX_NAME_ASKS) {
+      nameDone();
+      callRef.current?.send({ type: "response.create", response: replyHow() });
+    } else callRef.current?.send({ type: "response.create", response: { instructions: NAME_STEP, ...replyHow() } });
+  };
+
+  // The backend read their name from what they said (Disha's video was waiting for it): her video goes now, and the reply
+  // thanks them by name. A name on its own says nothing of their language (it can even come out in another script).
+  const nameGivenInCall = (name: string, words: string, asks: boolean) => {
+    nameDone();
+    markNameGiven();
+    const call = callRef.current;
+    if (!call) return;
+    const how = asks
+      ? "Then answer what they asked, in the language of their words (Hindi in Devanagari, never in Urdu letters)."
+      : "Then ask how you can help. They said little more than their name, which doesn't show their language: reply in Hindi, in Devanagari, as you asked them in Hindi, unless their words are clearly English.";
+    call.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: `The visitor just told you their name: ${name} (their words: "${words.slice(0, 200)}"). It is saved, so don't call update_visitor. Thank them by name, warmly and briefly. ${how}` }] } });
+    call.send({ type: "response.create", response: replyHow() });
+  };
+
+  // The visitor finished a sentence: it is saved, and checked for abuse by the word list. While Disha's video waits for
+  // their name, the backend reads it from these words first, and only then is the reply asked for.
   const visitorSaid = async (itemId: string, text: string) => {
     choosingRef.current = false;
     heardRef.current.delete(itemId);
+    const askingName = nameAskedRef.current && !nameKnownRef.current;
     const waits = REWRITTEN_SCRIPTS.test(text);
     // Hindi waits (as "listening") until the backend has written it in Roman letters
     if (!waits) updateBubble(itemId, "user", () => ({ text, live: false }));
     try {
-      const saved = await callPost<{ flagged?: boolean; say?: string; blocked?: boolean; blockedFor?: number; text?: string; lang?: Lang; finished?: boolean }>("turn", { role: "user", text });
+      const saved = await callPost<{ flagged?: boolean; say?: string; blocked?: boolean; blockedFor?: number; text?: string; lang?: Lang; finished?: boolean; name?: string; asks?: boolean }>("turn", {
+        role: "user",
+        text,
+        nameAsked: askingName || undefined,
+      });
       if (saved.lang) rememberChat("", saved.lang);
       if (saved.finished) sayGoodbye();
       if (saved.flagged) onAbuse(saved, itemId);
-      else if (waits) updateBubble(itemId, "user", () => ({ text: saved.text || text, live: false }));
+      // A name said on its own comes back in Roman letters
+      else if (waits || saved.name) updateBubble(itemId, "user", () => ({ text: saved.text || text, live: false }));
+      if (askingName && !saved.flagged && !saved.finished) {
+        if (saved.name) nameGivenInCall(saved.name, text, Boolean(saved.asks));
+        else askNameStep();
+      }
     } catch {
       // the conversation carries on even if this line isn't saved
       if (waits) updateBubble(itemId, "user", () => ({ text, live: false }));
+      if (askingName) askNameStep();
     }
   };
 
@@ -993,14 +1067,9 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
         awaitingWordsRef.current = true;
         typedTurnRef.current = false;
         if (goingToTypingRef.current) break;
-        // Something was said and the name isn't known: ask for the reply that asks for it (the call won't reply by itself)
-        if (!nameKnownRef.current) {
-          if (!choosingRef.current) nameAsksRef.current += 1; // answering "talk or type?" isn't a try at the name
-          if (nameAsksRef.current > MAX_NAME_ASKS) {
-            nameDone();
-            callRef.current?.send({ type: "response.create" });
-          } else callRef.current?.send({ type: "response.create", response: { instructions: NAME_STEP } });
-        }
+        // Something was said and the name isn't known: ask for the reply that asks for it (the call won't reply by itself).
+        // While Disha's video waits for the name, the backend reads it from the words first (visitorSaid).
+        if (!nameKnownRef.current && !nameAskedRef.current) askNameStep();
         break;
       case "input_audio_buffer.speech_started":
         lastActivityRef.current = Date.now();
@@ -1215,6 +1284,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     if (goodbye?.en) goodbyeRef.current = goodbye;
     nameKnownRef.current = Boolean(knowsName);
     if (knowsName) markNameGiven();
+    else if (knowsName === false) forgetNameGiven();
     nameAsksRef.current = 0;
     callRef.current = call;
     setCallState("on");
@@ -1253,7 +1323,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
       nameAskPendingRef.current = false;
       choosingRef.current = false;
       void callPost("turn", { role: "assistant", text: NAME_TEXT, greeting: true }).catch(() => {});
-      if (nameVideoRef.current) call.setMuted(true);
+      if (dishaAsking()) call.setMuted(true);
       return;
     }
 
@@ -1311,7 +1381,11 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     if (!nameGivenRef.current && !teamLiveRef.current && !nameVideoRef.current) {
       nameAskPendingRef.current = true;
       nameVideoRef.current = true;
+      nameAskedRef.current = false;
+      setNameAskedId(null);
+      setNameTaken(false);
       setNameVideoTime(0);
+      setNameCallSeconds(0);
       setNameVideoMuted(false);
       setNameVideo(true);
     }
@@ -1319,12 +1393,38 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     else void startChat();
   };
 
-  /* Her video call is over (she has asked, it was skipped, or it couldn't play): her question stays in the chat as said,
-     and in a call the mic opens for their name. Closed or minimised meanwhile: it just goes. */
+  // Her question goes in the chat, once: asked again, it moves to the bottom instead of being added again
+  const keepNameQuestion = () => {
+    const id = ++idRef.current;
+    setMessages((prev) => [...prev.filter((m) => !(m.from === "bot" && m.text === NAME_TEXT)), { id, from: "bot", text: NAME_TEXT, at: Date.now() }]);
+    return id;
+  };
+
+  /* She has asked their name: her video stays, held on her last frame with her question as the caption, until they give
+     it. The box to type it in shows under her, and in a call the mic opens now (also after she has been heard again). */
+  const holdNameVideo = () => {
+    nameVideoElRef.current?.pause();
+    if (!nameVideoRef.current) return;
+    callRef.current?.setMuted(micMuted);
+    if (nameAskedRef.current) return;
+    // The chat already knows their name: she doesn't wait for it
+    if (nameGivenRef.current) {
+      finishNameVideo();
+      return;
+    }
+    nameAskedRef.current = true;
+    setNameAskedId(keepNameQuestion());
+    // On a computer the box is ready to type in (on a phone the keyboard would jump up over her)
+    if (!callRef.current && window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus({ preventScroll: true });
+  };
+
+  /* Her video call is over (they gave their name, it was skipped, or it couldn't play): her question stays in the chat
+     as said, and in a call the mic is open for the conversation. Closed or minimised meanwhile: it just goes. */
   const finishNameVideo = (keepQuestion = true) => {
     if (!nameVideoRef.current) return;
     nameVideoRef.current = false;
-    // In a call the mic opens now, for their name
+    const asked = nameAskedRef.current; // her question is in the chat already
+    nameAskedRef.current = false;
     callRef.current?.setMuted(micMuted);
     const video = nameVideoElRef.current;
     let done = false;
@@ -1333,9 +1433,10 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
       done = true;
       video?.pause();
       setNameVideo(false);
+      setNameAskedId(null);
+      setNameTaken(false);
       if (!keepQuestion) return;
-      // Her question stays in the chat, once: asked again, it moves to the bottom instead of being added again
-      setMessages((prev) => [...prev.filter((m) => !(m.from === "bot" && m.text === NAME_TEXT)), { id: ++idRef.current, from: "bot", text: NAME_TEXT, at: Date.now() }]);
+      if (!asked) keepNameQuestion();
       setAvatarLanding(true);
       setTimeout(() => setAvatarLanding(false), 1000);
     };
@@ -1412,10 +1513,38 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     return () => video.pause();
   }, [nameVideo]);
 
-  // Minimised or closed during her video: it goes (she asked nothing they heard, so no question is left in the chat)
+  // Minimised or closed during her video: it goes (no question is added to the chat; it comes again next time). The team
+  // took the chat over, or it ended: she stops waiting for the name.
   useEffect(() => {
-    if ((!isOpen || isMinimized) && nameVideoRef.current) finishNameVideoRef.current(false);
-  }, [isOpen, isMinimized]);
+    if (!nameVideoRef.current) return;
+    if (!isOpen || isMinimized) finishNameVideoRef.current(false);
+    else if (teamLive || chatEnded) finishNameVideoRef.current();
+  }, [isOpen, isMinimized, teamLive, chatEnded]);
+
+  // Her call's clock keeps running while she waits for their name
+  useEffect(() => {
+    if (!nameVideo) return;
+    const from = Date.now();
+    const tick = setInterval(() => setNameCallSeconds((Date.now() - from) / 1000), 1000);
+    return () => clearInterval(tick);
+  }, [nameVideo]);
+
+  // While she waits, the box to type in shows over the bottom of her video: her caption sits just above it
+  useEffect(() => {
+    const form = formRef.current;
+    if (nameAskedId === null || !form) return;
+    const watch = new ResizeObserver(() => setComposerHeight(form.offsetHeight));
+    watch.observe(form);
+    return () => watch.disconnect();
+  }, [nameAskedId]);
+
+  // They answered her NAME_TRIES times without a name and were replied to: she stops waiting, the chat carries on
+  useEffect(() => {
+    if (nameAskedId === null) return;
+    const since = messages.filter((m) => m.id > nameAskedId);
+    const last = since[since.length - 1];
+    if (since.filter((m) => m.from === "user").length >= NAME_TRIES && last?.from === "bot" && !last.live) finishNameVideoRef.current();
+  }, [messages, nameAskedId]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -1426,6 +1555,25 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
       else finishChatRef.current();
     }, 500);
     return () => clearInterval(timer);
+  }, []);
+
+  // This browser remembers they gave their name, but the chat it was given in may be gone since (deleted or closed in
+  // the admin): checked once when the chat loads, so Disha asks again on this opening
+  useEffect(() => {
+    if (!nameGivenRef.current) return;
+    const sessionId = sessionIdRef.current;
+    if (!sessionId) {
+      forgetNameGiven();
+      return;
+    }
+    api
+      .get(`/api/chatbot/updates?session=${encodeURIComponent(sessionId)}&since=${Date.now()}`)
+      .then((res) => {
+        if (res.data?.data?.knowsName === false && sessionIdRef.current === sessionId) forgetNameGiven();
+      })
+      .catch(() => undefined);
+    // Once, when the chat loads
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const openedAtOnceRef = useRef(false);
@@ -1443,10 +1591,17 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     choosingRef.current = false;
     typedTurnRef.current = true;
     let finished = false;
+    let named: { name: string; asks: boolean } | null = null;
+    const askingName = nameAskedRef.current && !nameKnownRef.current; // Disha's video waits: the name is read first
     const bubbleId = isAbusive(text) ? null : userSay(text);
     try {
-      const saved = await callPost<{ flagged?: boolean; say?: string; blocked?: boolean; blockedFor?: number; lang?: Lang; finished?: boolean }>("turn", { role: "user", text });
+      const saved = await callPost<{ flagged?: boolean; say?: string; blocked?: boolean; blockedFor?: number; lang?: Lang; finished?: boolean; name?: string; asks?: boolean }>("turn", {
+        role: "user",
+        text,
+        nameAsked: askingName || undefined,
+      });
       finished = Boolean(saved.finished);
+      if (saved.name) named = { name: saved.name, asks: Boolean(saved.asks) };
       if (saved.lang) rememberChat("", saved.lang);
       if (saved.flagged) {
         if (bubbleId !== null) setMessages((prev) => prev.filter((m) => m.id !== bubbleId));
@@ -1467,6 +1622,10 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
       lastVisitorWordsRef.current = text;
       goodbyeSaidRef.current = false;
       sayGoodbye();
+      return;
+    }
+    if (named) {
+      nameGivenInCall(named.name, text, named.asks);
       return;
     }
     // Typed during a call, the name still comes first
@@ -1560,6 +1719,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   // Show the avatar only on the first of consecutive bot messages
   const showAvatar = (index: number) => messages[index].from !== "user" && (messages[index - 1]?.from !== messages[index].from || !!messages[index - 1]?.event);
 
+  // Disha's video is waiting for their name: only the box to type it in shows, over her video
+  const waitingForName = nameAskedId !== null && nameVideo;
   const placeholder = blocked ? t.blockedPlaceholder : teamLive ? t.teamPlaceholder : callState === "connecting" ? t.connecting : inCall ? (micMuted ? t.muted : speaking ? t.interruptHint : t.listening) : t.placeholder;
 
   const typingDots = [0, 0.15, 0.3].map((d) => <span key={d} className="dh-dot h-2 w-2 rounded-full bg-[#134698]" style={{ animationDelay: `${d}s` }} />);
@@ -1621,9 +1782,9 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                   onTimeUpdate={(e) => {
                     const at = e.currentTarget.currentTime;
                     setNameVideoTime(at);
-                    if (at >= NAME_ASKED_AT) finishNameVideo();
+                    if (at >= NAME_ASKED_AT) holdNameVideo();
                   }}
-                  onEnded={() => finishNameVideo()}
+                  onEnded={() => holdNameVideo()}
                   onError={() => finishNameVideo()}
                 />
                 <div className="absolute inset-x-0 top-0 flex items-center gap-2.5 bg-gradient-to-b from-[#0A2050]/90 via-[#0A2050]/50 to-transparent px-4 pb-10 pt-3.5 text-white">
@@ -1633,7 +1794,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-bold leading-tight">Disha Mehra</p>
-                    <p className="truncate text-[11px] text-white/80">Design House · Video call · {callClock(nameVideoTime)}</p>
+                    <p className="truncate text-[11px] text-white/80">Design House · Video call · {callClock(nameCallSeconds)}</p>
                   </div>
                   <button type="button" onClick={() => finishNameVideo()} className="shrink-0 cursor-pointer rounded-full bg-white/20 px-3 py-1 text-[12px] font-semibold text-white transition hover:bg-white/30">
                     Skip
@@ -1645,6 +1806,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                     onClick={() => {
                       const video = nameVideoElRef.current;
                       if (!video) return;
+                      // Heard again while waiting: the call's mic is off until she has asked (holdNameVideo opens it)
+                      if (nameAskedRef.current) callRef.current?.setMuted(true);
                       video.muted = false;
                       video.currentTime = 0;
                       setNameVideoMuted(false);
@@ -1656,11 +1819,36 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                   </button>
                 )}
                 {(() => {
+                  const caption = "dh-cap-in absolute inset-x-5 rounded-[12px] bg-[#0A2050]/85 px-3 py-2 text-center text-[14px] font-semibold leading-snug shadow-[0_8px_18px_rgba(0,0,0,0.25)] backdrop-blur-sm";
+                  // While she waits for the name, the box to type it in covers the bottom of her video: captions sit above it
+                  const above = { bottom: nameAskedId === null ? 24 : composerHeight + 16 };
+                  /* She has asked and waits: her question (or the reply to what they said since). Under it, what they answer as
+                     they say or send it (their name, ticked once it is taken), or else how to give the name. */
+                  if (nameAskedId !== null && nameVideoTime >= NAME_ASKED_AT) {
+                    const since = [...messages].reverse().filter((m) => m.id > nameAskedId && m.text);
+                    const said = since.find((m) => m.from === "user");
+                    // Once their name is taken, the reply thanking them waits for the chat: their name stays in view
+                    const reply = since.find((m) => m.from === "bot" && !m.live && !(nameTaken && said && m.id > said.id));
+                    const answer = said && (!reply || said.id > reply.id) ? said : undefined;
+                    return (
+                      <p key={reply?.id ?? "asked"} className={`${caption} text-white`} style={above}>
+                        <span className="line-clamp-4">{reply ? reply.text : NAME_LINES[1].map(([word]) => word).join(" ")}</span>
+                        {answer ? (
+                          <span key={answer.id} className="dh-cap-in mt-1.5 flex items-center justify-center gap-1.5 text-[15px] font-bold text-[#ffb67a]">
+                            <span className="line-clamp-2">{answer.text}</span>
+                            {nameTaken && <Check className="h-4 w-4 shrink-0 text-[#4ade80]" strokeWidth={3} aria-label="Name saved" />}
+                          </span>
+                        ) : (
+                          !nameTaken && <span className="mt-1 block text-[12px] font-medium text-[#ffb67a]">{callState === "off" ? t.nameHintType : t.nameHintTalk}</span>
+                        )}
+                      </p>
+                    );
+                  }
                   const line = NAME_LINES.find((words, i) => nameVideoTime >= words[0][1] - 0.15 && nameVideoTime < (NAME_LINES[i + 1]?.[0][1] ?? NAME_ASKED_AT + 1) - 0.15);
                   // The word she is saying now (the last one she has started) in orange, those before it in white
                   const now = line ? line.reduce((latest, [, at], i) => (nameVideoTime >= at ? i : latest), -1) : -1;
                   return line ? (
-                    <p key={line[0][1]} className="dh-cap-in absolute inset-x-5 bottom-6 rounded-[12px] bg-[#0A2050]/85 px-3 py-2 text-center text-[14px] font-semibold leading-snug text-white/50 shadow-[0_8px_18px_rgba(0,0,0,0.25)] backdrop-blur-sm">
+                    <p key={line[0][1]} className={`${caption} text-white/50`} style={above}>
                       {line.map(([word, at], i) => (
                         <span key={at} className={i === now ? "text-[#ffb67a]" : nameVideoTime >= at ? "text-white" : undefined}>
                           {word}{" "}
@@ -1836,9 +2024,14 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                     </button>
                   </div>
                 )}
-                <form onSubmit={onSubmit} className={`relative shrink-0 border-t border-[#e3e9f3] bg-white px-3.5 pt-2 pb-1.5 ${chatEnded ? "hidden" : ""}`}>
+                {/* While Disha's video waits for their name, only the input stays, over the bottom of her video, to type it in */}
+                <form
+                  ref={formRef}
+                  onSubmit={onSubmit}
+                  className={`relative shrink-0 px-3.5 pt-2 ${chatEnded ? "hidden" : ""} ${waitingForName ? "z-[61] bg-transparent pb-3.5" : "border-t border-[#e3e9f3] bg-white pb-1.5"}`}
+                >
                   {/* Noise cancellation for calls: on by default */}
-                  {canTalk && (
+                  {canTalk && !waitingForName && (
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-semibold text-[#0A2B5E]" title={noiseOn ? t.noiseOnHint : t.noiseOffHint}>
                         <AudioLines className={`h-3.5 w-3.5 shrink-0 ${noiseOn ? "text-[#fd6e15]" : "text-[#8a97ad]"}`} />
@@ -1956,16 +2149,16 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                     </button>
                   </div>
                   {inputIsAbusive && (
-                    <p role="alert" className="mt-1 text-center text-[11px] font-semibold text-red-600">
+                    <p role="alert" className={`mt-1 text-center text-[11px] font-semibold text-red-600 ${waitingForName ? "rounded-lg bg-white/95 px-2 py-1" : ""}`}>
                       {t.abuseHint}
                     </p>
                   )}
                   {!inputIsAbusive && voiceNote && (
-                    <p role="status" className="mt-1 text-center text-[11px] font-semibold text-[#b45309]">
+                    <p role="status" className={`mt-1 text-center text-[11px] font-semibold text-[#b45309] ${waitingForName ? "rounded-lg bg-white/95 px-2 py-1" : ""}`}>
                       {voiceNote}
                     </p>
                   )}
-                  <div className="mt-1 flex items-center justify-center gap-1.5 text-[10.5px] text-[#7a879c]">
+                  <div className={`mt-1 flex items-center justify-center gap-1.5 text-[10.5px] text-[#7a879c] ${waitingForName ? "hidden" : ""}`}>
                     <span>{teamLive ? t.teamFooter : t.footer}</span>
                     {/* Notification chime on/off (remembered in this browser) */}
                     <button
