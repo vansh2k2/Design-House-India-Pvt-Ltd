@@ -4,26 +4,27 @@ import { useEffect, useRef, useState } from "react";
 
 import "./DishaVideoBot.css";
 
-/* Disha in the corner (in place of the robot), as Saumya on the Moksha Voyage site: her video (public/designintro.mp4,
-   her background taken out: designintro-alpha.webm, VP9 with transparency), saying who she is and asking the visitor
-   to talk to her, her words as subtitles (each word lights up as she says it) and a "Chat here" button under her.
-   Safari can't show a see-through WebM, so there she stands in a small card (designintro-card.mp4). She speaks once per
+/* Disha in the corner (in place of the robot), as Saumya on the Moksha Voyage site: her video (public/englishsubt.mp4,
+   in English since 5 Dec 2026; her background taken out: englishsubt-alpha.webm, VP9 with transparency), saying who she
+   is and asking the visitor to talk to her, her words as subtitles (each word lights up as she says it) and a "Chat
+   here" button under her. Safari can't show a see-through WebM, so there she stands in a small card
+   (englishsubt-card.mp4). She speaks once per
    page load, with her voice: at once if the browser lets the page play sound, else from the visitor's first tap or key
    anywhere (until then she stands still). After that she stays, smiling, and a click opens the chat. */
-const VIDEO_ALPHA = "/designintro-alpha.webm";
-const VIDEO_CARD = "/designintro-card.mp4";
-const POSTER_ALPHA = "/designintro-alpha-poster.webp";
-const POSTER_CARD = "/designintro-poster.webp";
+const VIDEO_ALPHA = "/englishsubt-alpha.webm";
+const VIDEO_CARD = "/englishsubt-card.mp4";
+const POSTER_ALPHA = "/englishsubt-alpha-poster.webp";
+const POSTER_CARD = "/englishsubt-poster.webp";
 
-/* What she says, each word with the second she starts it, a line at a time. She speaks Hindi; the subtitles show it in
-   English letters (Hinglish), word for word. (Timed from the video: its words, fitted to its own pauses.) */
+/* What she says, each word with the second she starts it, a line at a time, in English. (Timed from the video: its
+   words as speech recognition heard them.) */
 const LINES: { end: number; words: [string, number][] }[] = [
-  { end: 2.08, words: [["Design", 0.25], ["House", 0.69], ["India", 1.01], ["Private", 1.29], ["Limited", 1.62]] },
-  { end: 3.93, words: [["mein", 2.08], ["aapka", 2.31], ["hardik", 2.6], ["swagat", 2.99], ["hai.", 3.34]] },
-  { end: 5.25, words: [["Main", 3.93], ["Disha", 4.25], ["Mehra", 4.42], ["hoon.", 4.61]] },
-  { end: 7.0, words: [["Mujhse", 5.25], ["baatcheet", 5.65], ["shuru", 6.09], ["karne", 6.34], ["ke", 6.65], ["liye,", 6.82]] },
-  { end: 8.47, words: [["kripya", 7.0], ["neeche", 7.4], ["diye", 7.76], ["gaye", 7.99], ["button", 8.13]] },
-  { end: 9.6, words: [["par", 8.47], ["click", 8.67], ["karein.", 8.95]] },
+  { end: 2.64, words: [["Hello,", 1.12], ["and", 1.84], ["a", 1.92], ["warm", 2.08], ["welcome", 2.32], ["to", 2.56]] },
+  { end: 5.28, words: [["Design", 2.64], ["House", 3.04], ["India", 3.28], ["Private", 3.68], ["Limited.", 4.08]] },
+  { end: 6.64, words: [["I'm", 5.28], ["Disha", 5.68], ["Mehra.", 6.0]] },
+  { end: 7.68, words: [["When", 6.64], ["you're", 6.88], ["ready", 7.12], ["to", 7.28], ["speak", 7.44]] },
+  { end: 8.4, words: [["with", 7.68], ["me,", 7.84], ["please", 8.24]] },
+  { end: 9.6, words: [["click", 8.4], ["the", 8.64], ["button", 8.8], ["below.", 9.04]] },
 ];
 // After: the video held here, smiling, until the next page
 const SMILE_AT = 9.6;

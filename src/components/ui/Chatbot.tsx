@@ -320,23 +320,33 @@ const HEADER_BACKDROP = {
   backgroundSize: "100% 100%, 14px 14px, 100% 100%",
 } as const;
 
-/* Disha's video call, the first time the chat opens on a page (public/name.mp4, made lighter: name-call.mp4, with her
-   own voice), as on the Moksha Voyage site: she thanks the visitor and asks their name, her words as captions as she
+/* Disha's video call, the first time the chat opens on a page (public/engname.mp4, in English since 5 Dec 2026, made
+   lighter: engname-call.mp4, with her own voice), as on the Moksha Voyage site: she thanks the visitor and asks their name, her words as captions as she
    says them. Then she stays on screen, held on her last frame, until they give their name (typed in the box under her,
    or said in the call); the chat has no welcome of its own. It comes each time the chat opens until they have given
    their name (remembered in this browser: NAME_GIVEN_KEY). It opens out of the profile picture in the header, and
    closes back into it, so they can see where she went. */
-const NAME_VIDEO = "/name-call.mp4";
-// Each word with the second she starts saying it (timed from the video: its words, fitted to its own pauses)
+/* The website's own lines said in a call, in a Hindi call: in Devanagari (what is said in a call is shown as it is said;
+   "Kya aap abhi bhi line par hain?" was shown in Hinglish in a Devanagari call, 5 Dec 2026) */
+const SPOKEN_DEVANAGARI: Record<string, string> = {
+  "Kya aap abhi bhi line par hain? Kuch boliye, main aage batati hoon.": "क्या आप अभी भी लाइन पर हैं? कुछ बोलिए, मैं आगे बताती हूँ।",
+  "Maaf kijiye, main theek se samajh nahi paayi. Kya aap dobara bata sakte hain?": "माफ़ कीजिए, मैं ठीक से समझ नहीं पाई। क्या आप दोबारा बता सकते हैं?",
+  "Design House se baat karne ke liye dhanyavaad! Aapka din accha rahe.": "डिज़ाइन हाउस से बात करने के लिए धन्यवाद! आपका दिन अच्छा रहे।",
+  "Call ka time ab poora hone wala hai. Aage ki baat aap yahan chat mein likhkar kar sakte hain.":
+    "कॉल का समय अब पूरा होने वाला है। आगे की बात आप यहाँ चैट में लिखकर कर सकते हैं।",
+};
+
+const NAME_VIDEO = "/engname-call.mp4";
+// Each word with the second she starts saying it (timed from the video: its words as speech recognition heard them)
 const NAME_WORDS: [string, number][] = [
-  ["Mujhse", 1.09], ["baat", 1.65], ["karne", 1.84], ["ke", 2.09], ["liye", 2.2], ["aapka", 2.31], ["dhanyavaad.", 2.6],
-  ["Kya", 4.72], ["main", 5.17], ["aapka", 5.31], ["naam", 5.51], ["jaan", 5.74], ["sakti", 5.92], ["hoon?", 6.22],
+  ["Thank", 1.28], ["you", 1.84], ["for", 2.0], ["taking", 2.16], ["the", 2.48], ["time", 2.64], ["to", 2.88], ["speak", 3.04], ["with", 3.36], ["me.", 3.6],
+  ["May", 5.04], ["I", 5.36], ["have", 5.44], ["your", 5.6], ["name,", 5.84], ["please?", 6.08],
 ];
 const NAME_TEXT = NAME_WORDS.map(([word]) => word).join(" ");
 // Her two sentences, each shown while she says it
-const NAME_LINES = [NAME_WORDS.slice(0, 7), NAME_WORDS.slice(7)];
+const NAME_LINES = [NAME_WORDS.slice(0, 10), NAME_WORDS.slice(10)];
 // She has asked by then: the video holds there and waits for their name
-const NAME_ASKED_AT = 6.7;
+const NAME_ASKED_AT = 6.9;
 // Answered this many times without a name, she stops waiting and the chat carries on (as the backend stops asking)
 const NAME_TRIES = 3;
 // Their name, ticked under her question, is seen this long before her video goes
@@ -952,9 +962,11 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   };
 
   // Stops the assistant and has it say this instead
-  const sayInstead = (line: string) => {
+  const sayInstead = (raw: string) => {
     const call = callRef.current;
     if (!call) return;
+    // (a Hindi call is in Devanagari: her voice and what the chat shows of it, never Hinglish)
+    const line = SPOKEN_DEVANAGARI[raw] || raw;
     if (speakingRef.current) {
       call.send({ type: "response.cancel" });
       call.send({ type: "output_audio_buffer.clear" });
@@ -2127,14 +2139,18 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                   onEnded={() => (introKind === "continue" ? finishNameVideo() : holdNameVideo())}
                   onError={() => finishNameVideo()}
                 />
-                <div className="absolute inset-x-0 top-0 flex items-center gap-2.5 bg-gradient-to-b from-[#0A2050]/90 via-[#0A2050]/50 to-transparent px-4 pb-10 pt-3.5 text-white">
-                  <span className="relative flex h-2.5 w-2.5 shrink-0">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#ef4444] opacity-70" />
-                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#ef4444]" />
-                  </span>
+                <div className="absolute inset-x-0 top-0 flex items-start gap-2.5 bg-gradient-to-b from-[#0A2050]/90 via-[#0A2050]/50 to-transparent px-4 pb-10 pt-3.5 text-white">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-bold leading-tight">Disha Mehra</p>
-                    <p className="truncate text-[11px] text-white/80">Design House · Video call · {callClock(nameCallSeconds)}</p>
+                    <p className="truncate text-[15px] font-bold leading-tight [text-shadow:0_1px_6px_rgba(0,0,0,0.5)]">Disha Mehra</p>
+                    <p className="truncate text-[11px] font-semibold text-[#ffb37a] [text-shadow:0_1px_4px_rgba(0,0,0,0.6)]">Design House · Video call</p>
+                    {/* Live, and for how long (as on Moksha Voyage): the clock goes on while she waits for their name */}
+                    <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-black/40 px-2 py-[3px] font-mono text-[10px] font-bold tracking-[0.08em] tabular-nums backdrop-blur-sm">
+                      <span className="relative flex h-1.5 w-1.5">
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#ef4444] opacity-70" />
+                        <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#ef4444]" />
+                      </span>
+                      LIVE · {callClock(nameCallSeconds)}
+                    </span>
                   </div>
                   <button type="button" onClick={() => finishNameVideo()} className="shrink-0 cursor-pointer rounded-full bg-white/20 px-3 py-1 text-[12px] font-semibold text-white transition hover:bg-white/30">
                     Skip
