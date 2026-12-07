@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { checkedDishaLang, type DishaLang } from "@/lib/dishaLang";
+
 import "./DishaVideoBot.css";
 
 /* Disha in the corner (in place of the robot), as Saumya on the Moksha Voyage site: her video (public/englishsubt.mp4,
@@ -10,15 +12,14 @@ import "./DishaVideoBot.css";
    here" button under her. Safari can't show a see-through WebM, so there she stands in a small card
    (englishsubt-card.mp4). She speaks once per
    page load, with her voice: at once if the browser lets the page play sound, else from the visitor's first tap or key
-   anywhere (until then she stands still). After that she stays, smiling, and a click opens the chat. */
-const VIDEO_ALPHA = "/englishsubt-alpha.webm";
-const VIDEO_CARD = "/englishsubt-card.mp4";
-const POSTER_ALPHA = "/englishsubt-alpha-poster.webp";
-const POSTER_CARD = "/englishsubt-poster.webp";
+   anywhere (until then she stands still). After that she stays, smiling, and a click opens the chat.
+   In English the first time; after that in the language the visitor last talked in (lib/dishaLang): Hindi is her
+   earlier video (designintro*), subtitles in Devanagari. */
+type Line = { end: number; words: [string, number][] };
 
 /* What she says, each word with the second she starts it, a line at a time, in English. (Timed from the video: its
    words as speech recognition heard them.) */
-const LINES: { end: number; words: [string, number][] }[] = [
+const LINES_EN: Line[] = [
   { end: 2.64, words: [["Hello,", 1.12], ["and", 1.84], ["a", 1.92], ["warm", 2.08], ["welcome", 2.32], ["to", 2.56]] },
   { end: 5.28, words: [["Design", 2.64], ["House", 3.04], ["India", 3.28], ["Private", 3.68], ["Limited.", 4.08]] },
   { end: 6.64, words: [["I'm", 5.28], ["Disha", 5.68], ["Mehra.", 6.0]] },
@@ -26,7 +27,33 @@ const LINES: { end: number; words: [string, number][] }[] = [
   { end: 8.4, words: [["with", 7.68], ["me,", 7.84], ["please", 8.24]] },
   { end: 9.6, words: [["click", 8.4], ["the", 8.64], ["button", 8.8], ["below.", 9.04]] },
 ];
-// After: the video held here, smiling, until the next page
+/* In Hindi (timed from the video: its words, fitted to its own pauses) */
+const LINES_HI: Line[] = [
+  { end: 2.08, words: [["डिज़ाइन", 0.25], ["हाउस", 0.69], ["इंडिया", 1.01], ["प्राइवेट", 1.29], ["लिमिटेड", 1.62]] },
+  { end: 3.93, words: [["में", 2.08], ["आपका", 2.31], ["हार्दिक", 2.6], ["स्वागत", 2.99], ["है।", 3.34]] },
+  { end: 5.25, words: [["मैं", 3.93], ["दिशा", 4.25], ["मेहरा", 4.42], ["हूँ।", 4.61]] },
+  { end: 7.0, words: [["मुझसे", 5.25], ["बातचीत", 5.65], ["शुरू", 6.09], ["करने", 6.34], ["के", 6.65], ["लिए,", 6.82]] },
+  { end: 8.47, words: [["कृपया", 7.0], ["नीचे", 7.4], ["दिए", 7.76], ["गए", 7.99], ["बटन", 8.13]] },
+  { end: 9.6, words: [["पर", 8.47], ["क्लिक", 8.67], ["करें।", 8.95]] },
+];
+
+const VERSIONS: Record<DishaLang, { alpha: string; card: string; posterAlpha: string; posterCard: string; lines: Line[] }> = {
+  en: {
+    alpha: "/englishsubt-alpha.webm",
+    card: "/englishsubt-card.mp4",
+    posterAlpha: "/englishsubt-alpha-poster.webp",
+    posterCard: "/englishsubt-poster.webp",
+    lines: LINES_EN,
+  },
+  hi: {
+    alpha: "/designintro-alpha.webm",
+    card: "/designintro-card.mp4",
+    posterAlpha: "/designintro-alpha-poster.webp",
+    posterCard: "/designintro-poster.webp",
+    lines: LINES_HI,
+  },
+};
+// After: the video held here, smiling, until the next page (both videos)
 const SMILE_AT = 9.6;
 const GESTURES = ["pointerdown", "keydown", "touchend"] as const;
 
@@ -45,6 +72,8 @@ export default function DishaVideoBot({ hidden, onOpen }: { hidden: boolean; onO
   const [load, setLoad] = useState(false);
   // Safari: in a small card, as there is no see-through video there
   const [card, setCard] = useState(false);
+  // English, or Hindi if the visitor last talked in Hindi in their chat on this browser (once checked)
+  const [lang, setLang] = useState<DishaLang | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   // ✕ pressed: gone for this visit (back when the page is reloaded)
@@ -66,6 +95,8 @@ export default function DishaVideoBot({ hidden, onOpen }: { hidden: boolean; onO
   useEffect(() => {
     setCard(!seeThroughVideo());
     setLoad(true);
+    // (Hindi only while their chat still exists: asked of the server first, briefly)
+    void checkedDishaLang().then(setLang);
   }, []);
 
   /** She stands smiling, silent and still */
@@ -143,7 +174,8 @@ export default function DishaVideoBot({ hidden, onOpen }: { hidden: boolean; onO
 
   if (dismissed) return null;
 
-  const line = phase === "speaking" ? LINES.find((l) => time < l.end && time >= l.words[0][1] - 0.15) : undefined;
+  const version = VERSIONS[lang ?? "en"];
+  const line = phase === "speaking" ? version.lines.find((l) => time < l.end && time >= l.words[0][1] - 0.15) : undefined;
 
   return (
     <div
@@ -153,12 +185,12 @@ export default function DishaVideoBot({ hidden, onOpen }: { hidden: boolean; onO
       <button type="button" className="dv-stage" onClick={open} tabIndex={hidden ? -1 : 0} aria-label="Talk to Disha, our assistant">
         {/* Shown at once, before the video arrives (see-through, like her video, until the browser is known) */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="dv-poster" src={card ? POSTER_CARD : POSTER_ALPHA} alt="" width={360} height={640} />
-        {load && (
+        <img className="dv-poster" src={card ? version.posterCard : version.posterAlpha} alt="" width={360} height={640} />
+        {load && lang && (
           <video
             ref={videoRef}
             className="dv-video"
-            poster={card ? POSTER_CARD : POSTER_ALPHA}
+            poster={card ? version.posterCard : version.posterAlpha}
             playsInline
             muted
             preload="auto"
@@ -167,7 +199,7 @@ export default function DishaVideoBot({ hidden, onOpen }: { hidden: boolean; onO
             onEnded={rest}
             onError={() => setFailed(true)}
           >
-            <source src={card ? VIDEO_CARD : VIDEO_ALPHA} type={card ? "video/mp4" : "video/webm"} />
+            <source src={card ? version.card : version.alpha} type={card ? "video/mp4" : "video/webm"} />
           </video>
         )}
       </button>

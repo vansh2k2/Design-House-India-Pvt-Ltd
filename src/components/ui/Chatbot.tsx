@@ -8,6 +8,7 @@ import { AudioLines, Ban, Bell, BellOff, Check, Download, Headset, Mic, MicOff, 
 import { api, API_URL } from "@/lib/api";
 import { isAbusive } from "@/lib/chatGuards";
 import { canCall, openCall, type Call } from "@/lib/chatCall";
+import { dishaLang, forgetDishaLang, rememberDishaLang, type DishaLang } from "@/lib/dishaLang";
 import { prepareVoices, speak, stopSpeaking, unlockVoice } from "@/lib/chatVoice";
 
 /* The conversation itself lives on the backend (backend/src/modules/chatbot): it answers from the website's content,
@@ -346,17 +347,40 @@ const SPOKEN_DEVANAGARI: Record<string, string> = {
     "कॉल का समय अब पूरा होने वाला है। आगे की बात आप यहाँ चैट में लिखकर कर सकते हैं।",
 };
 
-const NAME_VIDEO = "/engname-call.mp4";
-// Each word with the second she starts saying it (timed from the video: its words as speech recognition heard them)
-const NAME_WORDS: [string, number][] = [
-  ["Thank", 1.28], ["you", 1.84], ["for", 2.0], ["taking", 2.16], ["the", 2.48], ["time", 2.64], ["to", 2.88], ["speak", 3.04], ["with", 3.36], ["me.", 3.6],
-  ["May", 5.04], ["I", 5.36], ["have", 5.44], ["your", 5.6], ["name,", 5.84], ["please?", 6.08],
-];
-const NAME_TEXT = NAME_WORDS.map(([word]) => word).join(" ");
-// Her two sentences, each shown while she says it
-const NAME_LINES = [NAME_WORDS.slice(0, 10), NAME_WORDS.slice(10)];
-// She has asked by then: the video holds there and waits for their name
-const NAME_ASKED_AT = 6.9;
+/* In English the first time; after that in the language the visitor last talked in on this browser (lib/dishaLang):
+   Hindi is her earlier video (public/name.mp4, lighter: name-call.mp4), captions in Devanagari. */
+type NameIntro = { video: string; words: [string, number][]; text: string; lines: [string, number][][]; askedAt: number };
+const nameIntro = (video: string, words: [string, number][], firstLine: number, askedAt: number): NameIntro => ({
+  video,
+  words,
+  text: words.map(([word]) => word).join(" "),
+  // Her two sentences, each shown while she says it
+  lines: [words.slice(0, firstLine), words.slice(firstLine)],
+  // She has asked by then: the video holds there and waits for their name
+  askedAt,
+});
+const NAME_INTROS: Record<DishaLang, NameIntro> = {
+  // Each word with the second she starts saying it (timed from the video: its words as speech recognition heard them)
+  en: nameIntro(
+    "/engname-call.mp4",
+    [
+      ["Thank", 1.28], ["you", 1.84], ["for", 2.0], ["taking", 2.16], ["the", 2.48], ["time", 2.64], ["to", 2.88], ["speak", 3.04], ["with", 3.36], ["me.", 3.6],
+      ["May", 5.04], ["I", 5.36], ["have", 5.44], ["your", 5.6], ["name,", 5.84], ["please?", 6.08],
+    ],
+    10,
+    6.9
+  ),
+  // (timed from the video: its words, fitted to its own pauses)
+  hi: nameIntro(
+    "/name-call.mp4",
+    [
+      ["मुझसे", 1.09], ["बात", 1.65], ["करने", 1.84], ["के", 2.09], ["लिए", 2.2], ["आपका", 2.31], ["धन्यवाद।", 2.6],
+      ["क्या", 4.72], ["मैं", 5.17], ["आपका", 5.31], ["नाम", 5.51], ["जान", 5.74], ["सकती", 5.92], ["हूँ?", 6.22],
+    ],
+    7,
+    6.7
+  ),
+};
 // Answered this many times without a name, she stops waiting and the chat carries on (as the backend stops asking)
 const NAME_TRIES = 3;
 // Their name, ticked under her question, is seen this long before her video goes
@@ -450,7 +474,7 @@ interface ChatbotProps {
 
 const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProps) => {
   const [isMinimized, setIsMinimized] = useState(false);
-  // Disha's video call is on screen (NAME_VIDEO); how far she is, and whether the browser held her voice back
+  // Disha's video call is on screen (NAME_INTROS); how far she is, and whether the browser held her voice back
   const [nameVideo, setNameVideo] = useState(false);
   const [nameVideoTime, setNameVideoTime] = useState(0);
   const [nameVideoMuted, setNameVideoMuted] = useState(false);
@@ -464,6 +488,10 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   // Which of her videos is on: asking their name, or welcoming them back
   const [introKind, setIntroKind] = useState<"name" | "continue">("name");
   const introKindRef = useRef<"name" | "continue">("name");
+  // Her name video in English, or in Hindi if they last talked in Hindi on this browser (chosen each time it comes)
+  const [nameIntroLang, setNameIntroLang] = useState<DishaLang>(dishaLang);
+  const nameIntroLangRef = useRef<DishaLang>(nameIntroLang);
+  const NAME = NAME_INTROS[nameIntroLang];
   // They have given their name (in this browser): her video doesn't come again
   const nameGivenRef = useRef(localStorage.getItem(NAME_GIVEN_KEY) === "1");
   // She has asked and waits for their name (her question's id in the chat: their answers and the replies come after it),
@@ -818,6 +846,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     if (!nameGivenRef.current) return;
     nameGivenRef.current = false;
     localStorage.removeItem(NAME_GIVEN_KEY);
+    // (and the language they talked in: Disha starts in English again)
+    forgetDishaLang();
   };
 
   const applyResponse = (data: ChatResponse) => {
@@ -1077,7 +1107,9 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     if (!call) return;
     const how = asks
       ? "Then answer what they asked, in the language of their words (Hindi in Devanagari, never in Urdu letters)."
-      : "Then ask how you can help. They said little more than their name, which doesn't show their language: reply in Hindi, in Devanagari, as you asked them in Hindi, unless their words are clearly English.";
+      : nameIntroLangRef.current === "hi"
+        ? "Then ask how you can help. They said little more than their name, which doesn't show their language: reply in Hindi, in Devanagari, as you asked them in Hindi, unless their words are clearly English."
+        : "Then ask how you can help. They said little more than their name, which doesn't show their language: reply in English, as you asked them in English, unless their words are clearly Hindi (then in Devanagari).";
     call.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: `The visitor just told you their name: ${name} (their words: "${words.slice(0, 200)}"). It is saved, so don't call update_visitor. Thank them by name, warmly and briefly, in this reply only: never thank them for their name again later in the conversation. ${how}` }] } });
     call.send({ type: "response.create", response: replyHow() });
   };
@@ -1111,7 +1143,10 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
         text,
         nameAsked: askingName || undefined,
       });
-      if (saved.lang) rememberChat("", saved.lang);
+      if (saved.lang) {
+        rememberChat("", saved.lang);
+        rememberDishaLang(saved.lang);
+      }
       if (saved.finished) sayGoodbye();
       if (saved.flagged) onAbuse(saved, itemId);
       // A name said on its own comes back in Roman letters
@@ -1547,7 +1582,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     // Disha's video has asked their name: no welcome, the call only listens for it (its mic opens once she has finished,
     // so it doesn't take her voice for the visitor's)
     if (nameAskPendingRef.current || continuePendingRef.current) {
-      const asked = continuePendingRef.current ? CONTINUE_TEXT : NAME_TEXT;
+      const asked = continuePendingRef.current ? CONTINUE_TEXT : NAME_INTROS[nameIntroLangRef.current].text;
       nameAskPendingRef.current = false;
       continuePendingRef.current = false;
       choosingRef.current = false;
@@ -1642,6 +1677,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
       const kind = nameGivenRef.current ? "continue" : "name";
       introKindRef.current = kind;
       setIntroKind(kind);
+      nameIntroLangRef.current = dishaLang();
+      setNameIntroLang(nameIntroLangRef.current);
       if (kind === "continue") {
         continuePendingRef.current = true;
         try {
@@ -1666,7 +1703,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   // Her question goes in the chat, once: asked again, it moves to the bottom instead of being added again
   const keepNameQuestion = () => {
     const id = ++idRef.current;
-    const text = introKindRef.current === "continue" ? CONTINUE_TEXT : NAME_TEXT;
+    const text = introKindRef.current === "continue" ? CONTINUE_TEXT : NAME_INTROS[nameIntroLangRef.current].text;
     setMessages((prev) => [...prev.filter((m) => !(m.from === "bot" && m.text === text)), { id, from: "bot", text, at: Date.now() }]);
     return id;
   };
@@ -1921,7 +1958,10 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
       });
       finished = Boolean(saved.finished);
       if (saved.name) named = { name: saved.name, asks: Boolean(saved.asks) };
-      if (saved.lang) rememberChat("", saved.lang);
+      if (saved.lang) {
+        rememberChat("", saved.lang);
+        rememberDishaLang(saved.lang);
+      }
       if (saved.flagged) {
         if (bubbleId !== null) setMessages((prev) => prev.filter((m) => m.id !== bubbleId));
         onAbuse(saved);
@@ -2022,6 +2062,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
         data = res.data.data as ChatResponse;
       }
       applyResponse(data);
+      // (their own message: Disha's videos come in its language next time)
+      if (data.lang) rememberDishaLang(data.lang);
       setIsTyping(false);
       // The assistant found it abusive: take the visitor's message back out of the chat
       if (data.flagged && bubbleId !== null) setMessages((prev) => prev.filter((m) => m.id !== bubbleId));
@@ -2162,7 +2204,14 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
           <section
             role="dialog"
             aria-label={`${t.title} chat`}
-            className={`${closing ? "dh-genie-out" : "dh-genie-in"} fixed z-[1000] flex flex-col overflow-hidden bg-white shadow-[0_24px_60px_-12px_rgba(10,30,74,0.38),0_0_0_1px_rgba(10,30,74,0.06)] inset-x-2 bottom-2 rounded-[20px] sm:inset-x-auto sm:right-5 sm:bottom-[92px] sm:w-[392px] sm:rounded-[22px] ${
+            // No copy, cut or paste in the chat (user asked 2026-12-07): nothing can be copied out of it, and messages are
+            // typed, not pasted (or dropped) in; its text can't be selected either
+            onCopy={(e) => e.preventDefault()}
+            onCut={(e) => e.preventDefault()}
+            onPaste={(e) => e.preventDefault()}
+            onDrop={(e) => e.preventDefault()}
+            onDragStart={(e) => e.preventDefault()}
+            className={`${closing ? "dh-genie-out" : "dh-genie-in"} select-none [-webkit-touch-callout:none] fixed z-[1000] flex flex-col overflow-hidden bg-white shadow-[0_24px_60px_-12px_rgba(10,30,74,0.38),0_0_0_1px_rgba(10,30,74,0.06)] inset-x-2 bottom-2 rounded-[20px] sm:inset-x-auto sm:right-5 sm:bottom-[92px] sm:w-[392px] sm:rounded-[22px] ${
               isMinimized ? "" : "h-[82vh] sm:h-[560px] sm:max-h-[calc(100vh-120px)]"
             }`}
           >
@@ -2172,7 +2221,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
               <div ref={nameVideoBoxRef} className="absolute inset-0 z-[60] overflow-hidden bg-[#0A2050]">
                 <video
                   ref={nameVideoElRef}
-                  src={introKind === "continue" ? CONTINUE_VIDEO : NAME_VIDEO}
+                  src={introKind === "continue" ? CONTINUE_VIDEO : NAME.video}
                   playsInline
                   preload="auto"
                   className="absolute inset-0 h-full w-full origin-top-left object-cover"
@@ -2182,7 +2231,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                     // (welcoming them back: once she has asked, she goes back into the profile picture)
                     if (introKind === "continue") {
                       if (at >= CONTINUE_ASKED_AT) finishNameVideo();
-                    } else if (at >= NAME_ASKED_AT) holdNameVideo();
+                    } else if (at >= NAME.askedAt) holdNameVideo();
                   }}
                   onEnded={() => (introKind === "continue" ? finishNameVideo() : holdNameVideo())}
                   onError={() => finishNameVideo()}
@@ -2228,7 +2277,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                   const above = { bottom: nameAskedId === null ? 24 : composerHeight + 16 };
                   /* She has asked and waits: her question (or the reply to what they said since). Under it, what they answer as
                      they say or send it (their name, ticked once it is taken), or else how to give the name. */
-                  if (nameAskedId !== null && nameVideoTime >= NAME_ASKED_AT) {
+                  if (nameAskedId !== null && nameVideoTime >= NAME.askedAt) {
                     const since = [...messages].reverse().filter((m) => m.id > nameAskedId && m.text);
                     const said = since.find((m) => m.from === "user");
                     // Once their name is taken, the reply thanking them waits for the chat: their name stays in view
@@ -2236,7 +2285,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                     const answer = said && (!reply || said.id > reply.id) ? said : undefined;
                     return (
                       <p key={reply?.id ?? "asked"} className={`${caption} text-white`} style={above}>
-                        <span className="line-clamp-4">{reply ? reply.text : NAME_LINES[1].map(([word]) => word).join(" ")}</span>
+                        <span className="line-clamp-4">{reply ? reply.text : NAME.lines[1].map(([word]) => word).join(" ")}</span>
                         {answer ? (
                           <span key={answer.id} className="dh-cap-in mt-1.5 flex items-center justify-center gap-1.5 text-[15px] font-bold text-[#ffb67a]">
                             <span className="line-clamp-2">{answer.text}</span>
@@ -2248,8 +2297,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                       </p>
                     );
                   }
-                  const lines = introKind === "continue" ? CONTINUE_LINES : NAME_LINES;
-                  const askedAt = introKind === "continue" ? CONTINUE_ASKED_AT : NAME_ASKED_AT;
+                  const lines = introKind === "continue" ? CONTINUE_LINES : NAME.lines;
+                  const askedAt = introKind === "continue" ? CONTINUE_ASKED_AT : NAME.askedAt;
                   const line = lines.find((words, i) => nameVideoTime >= words[0][1] - 0.15 && nameVideoTime < (lines[i + 1]?.[0][1] ?? askedAt + 1) - 0.15);
                   // The word she is saying now (the last one she has started) in orange, those before it in white
                   const now = line ? line.reduce((latest, [, at], i) => (nameVideoTime >= at ? i : latest), -1) : -1;
