@@ -10,9 +10,10 @@ import "./DishaVideoBot.css";
    in English since 5 Dec 2026; her background taken out: englishsubt-alpha.webm, VP9 with transparency), saying who she
    is and asking the visitor to talk to her, her words as subtitles (each word lights up as she says it) and a "Chat
    here" button under her. Safari can't show a see-through WebM, so there she stands in a small card
-   (englishsubt-card.mp4). She speaks once per
-   page load, with her voice: at once if the browser lets the page play sound, else from the visitor's first tap or key
-   anywhere (until then she stands still). After that she stays, smiling, and a click opens the chat.
+   (englishsubt-card.mp4). She speaks once until the page is reloaded (remembered in sessionStorage, as the menu's
+   links load each page afresh), with her voice: at once if the browser lets the page play sound, else from the
+   visitor's first tap or key anywhere (until then she stands still). After that she stays, smiling, on every other
+   page, and a click opens the chat.
    In English the first time; after that in the language the visitor last talked in (lib/dishaLang): Hindi is her
    earlier video (designintro*), subtitles in Devanagari. */
 type Line = { end: number; words: [string, number][] };
@@ -53,12 +54,47 @@ const VERSIONS: Record<DishaLang, { alpha: string; card: string; posterAlpha: st
     lines: LINES_HI,
   },
 };
-// After: the video held here, smiling, until the next page (both videos)
+// After: the video held here, smiling, until the page is reloaded (both videos)
 const SMILE_AT = 9.6;
 const GESTURES = ["pointerdown", "keydown", "touchend"] as const;
+const SPOKEN_KEY = "dh_disha_intro_spoken";
 
-// She speaks once per page load
+// She speaks once until the page is reloaded, whichever pages are opened in between
 let spoken = false;
+let checked = false;
+
+/** The page was reloaded (F5 / the reload button), not opened from a link */
+const isReload = () => {
+  const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  return nav?.type === "reload";
+};
+
+const hasSpoken = (): boolean => {
+  if (spoken) return true;
+  if (typeof window === "undefined") return false;
+  if (!checked) {
+    checked = true;
+    try {
+      // A reload: she speaks again; another page: she has spoken already
+      if (isReload()) sessionStorage.removeItem(SPOKEN_KEY);
+      else spoken = sessionStorage.getItem(SPOKEN_KEY) === "1";
+    } catch {
+      // storage unavailable: fall back to the in-memory flag
+    }
+  }
+  return spoken;
+};
+
+const markSpoken = () => {
+  spoken = true;
+  checked = true;
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.setItem(SPOKEN_KEY, "1");
+  } catch {
+    // storage unavailable
+  }
+};
 
 /** Safari (and every iPhone browser) can't show a WebM with transparency */
 const seeThroughVideo = () => {
@@ -91,8 +127,11 @@ export default function DishaVideoBot({ hidden, onOpen }: { hidden: boolean; onO
   };
 
   // Her video: asked for at once, so she speaks as soon as the page is there (it waited for the page to go idle, up to
-  // 2.5 s, and she started late)
+  // 2.5 s, and she started late). If she already spoke on an earlier page, skip straight to smiling.
   useEffect(() => {
+    if (hasSpoken()) {
+      setPhaseBoth("done");
+    }
     setCard(!seeThroughVideo());
     setLoad(true);
     // (Hindi only while their chat still exists: asked of the server first, briefly)
@@ -111,6 +150,11 @@ export default function DishaVideoBot({ hidden, onOpen }: { hidden: boolean; onO
 
   /** She says it from the start, with her voice; if the browser won't play sound yet, she waits for a tap */
   const speak = () => {
+    if (hasSpoken()) {
+      setSilent(false);
+      rest();
+      return;
+    }
     const video = videoRef.current;
     if (!video) return;
     video.currentTime = 0;
@@ -119,7 +163,7 @@ export default function DishaVideoBot({ hidden, onOpen }: { hidden: boolean; onO
     setSilent(false);
     video.play().then(
       () => {
-        spoken = true;
+        markSpoken();
       },
       () => {
         setPhaseBoth("idle");
@@ -134,34 +178,57 @@ export default function DishaVideoBot({ hidden, onOpen }: { hidden: boolean; onO
   const onReady = () => {
     if (ready) return;
     setReady(true);
-    if (spoken) rest();
-    else if (!hidden) speak();
+    if (hasSpoken()) rest();
+    else if (!hidden && document.visibilityState === "visible") speak();
   };
+
+  // Opened in a background tab: she speaks when the tab is shown
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (hasSpoken()) {
+        setSilent(false);
+        rest();
+      } else if (ready && !hidden && phaseRef.current === "idle" && !silent) {
+        speak();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, hidden, silent]);
 
   // She speaks from the visitor's first tap or key anywhere (when the browser held her voice back)
   useEffect(() => {
     if (!silent) return;
+    const cleanup = () => GESTURES.forEach((type) => window.removeEventListener(type, tap, { capture: true }));
     const tap = (e: Event) => {
-      // Her own buttons do their own thing
-      if ((e.target as Element)?.closest?.(".dv-actions, .dv-stage, .dv-close")) return;
+      // Her own buttons and links opening another page/tab do their own thing
+      if ((e.target as Element)?.closest?.(".dv-actions, .dv-stage, .dv-close, a[target='_blank']")) return;
+      cleanup();
+      if (hasSpoken()) {
+        setSilent(false);
+        rest();
+        return;
+      }
       speak();
     };
-    GESTURES.forEach((type) => window.addEventListener(type, tap, { capture: true, once: true }));
-    return () => GESTURES.forEach((type) => window.removeEventListener(type, tap, { capture: true }));
+    GESTURES.forEach((type) => window.addEventListener(type, tap, { capture: true }));
+    return cleanup;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [silent]);
 
   // The chat opened: she stops talking (the chat has her voice now); back from it, she stands smiling
   useEffect(() => {
     if (!ready || !hidden) return;
-    spoken = true;
+    markSpoken();
     setSilent(false);
     rest();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hidden, ready]);
 
   const open = () => {
-    spoken = true;
+    markSpoken();
     setSilent(false);
     rest();
     onOpen();
