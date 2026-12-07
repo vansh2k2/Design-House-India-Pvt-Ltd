@@ -275,7 +275,7 @@ const countdown = (ms: number) => {
 // the name is asked when they ask something. After a few turns the call goes on without it.
 // The name comes first: she asks for it until it is given (or clearly refused), as in Moksha Voyage
 const MAX_NAME_ASKS = Number.POSITIVE_INFINITY;
-const NAME_STEP = `You are DH Assist, a warm young woman answering a call for Design House India Private Limited. You are a woman, so use feminine verbs for yourself (बताती हूँ, बताऊँगी). You don't know the visitor's name yet: you ask it when they ask you something, before answering it.
+const NAME_STEP = `You are Disha Mehra, a warm young woman answering a call for Design House India Private Limited. You are a woman, so use feminine verbs for yourself (बताती हूँ, बताऊँगी). You don't know the visitor's name yet: you ask it when they ask you something, before answering it.
 - If what the visitor just said is their name (like "Rahul", "mera naam Rahul hai", "I'm Priya"), call update_visitor with it and say nothing.
 - If they would rather type than talk (like "typing", "type karunga", "likhkar", "I'll type"), call continue_typing and say nothing.
 - If they just chose to talk or chose a language (like "bolkar", "baat karni hai", "talk", "I want to speak in Hindi"), or only said hello, ok or thanks, say one short warm line asking how you can help, in their language, without asking their name: "जी ज़रूर! बताइए, मैं आपकी क्या मदद कर सकती हूँ?" or "Sure! Tell me, how can I help you today?"
@@ -1061,7 +1061,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     if (!call) return;
     call.send({ type: "response.cancel" });
     call.send({ type: "output_audio_buffer.clear" });
-    call.send({ type: "response.create", response: { instructions: `You are DH Assist, a warm young woman answering for Design House India Private Limited, so use feminine verbs for yourself. The visitor has finished. Their last words were: "${lastVisitorWordsRef.current.slice(0, 200)}". Reply in the same language as those words, and say only a short warm goodbye. In English: "${goodbyeRef.current.en}" In Hindi, written in Devanagari: "${goodbyeRef.current.hi}" Don't ask anything. Say nothing else.`, tool_choice: "none", ...replyHow() } });
+    call.send({ type: "response.create", response: { instructions: `You are Disha Mehra, a warm young woman answering for Design House India Private Limited, so use feminine verbs for yourself. The visitor has finished. Their last words were: "${lastVisitorWordsRef.current.slice(0, 200)}". Reply in the same language as those words, and say only a short warm goodbye. In English: "${goodbyeRef.current.en}" In Hindi, written in Devanagari: "${goodbyeRef.current.hi}" Don't ask anything. Say nothing else.`, tool_choice: "none", ...replyHow() } });
   };
 
   // What was heard can't be trusted: it isn't shown or answered. Someone talking is asked again; a noise is just ignored.
@@ -1205,7 +1205,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     // Their name is asked later, once they ask something
     const next = "asking how you can help";
     const line = alreadySpoke ? `You have already told them they can type. Now write only one short warm sentence ${next}.` : `Write one short warm sentence telling them to type here in the chat and ${next}.`;
-    call.send({ type: "response.create", response: { instructions: `You are DH Assist, a warm young woman answering a call for Design House India Private Limited, so use feminine verbs for yourself. The visitor wants to type instead of talk. Their last words were: "${lastVisitorWordsRef.current.slice(0, 200)}". Reply in the same language as those words. Hindi written in Urdu letters is spoken Hindi: reply in Hindi. Write Hindi in Devanagari. ${line} Write nothing else.`, tool_choice: "none", output_modalities: ["text"] } });
+    call.send({ type: "response.create", response: { instructions: `You are Disha Mehra, a warm young woman answering a call for Design House India Private Limited, so use feminine verbs for yourself. The visitor wants to type instead of talk. Their last words were: "${lastVisitorWordsRef.current.slice(0, 200)}". Reply in the same language as those words. Hindi written in Urdu letters is spoken Hindi: reply in Hindi. Write Hindi in Devanagari. ${line} Write nothing else.`, tool_choice: "none", output_modalities: ["text"] } });
   };
 
   // The assistant decided to do these things: the backend does them, and the results go back to it

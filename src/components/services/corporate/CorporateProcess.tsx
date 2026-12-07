@@ -17,18 +17,18 @@ const CorporateProcess = ({ process }: { process: ProcessCards }) => (
           <span className="text-[13px] sm:text-[15px] font-extrabold uppercase tracking-[0.08em] text-[#0A2B5E]">{process.eyebrow ?? "Our Process"}</span>
           <span className="h-[2px] w-12 rounded-full bg-[#F28C1B] sm:w-16" />
         </div>
-        <h2 className="mt-2 font-serif text-[30px] sm:text-[38px] lg:text-[46px] font-medium leading-[1.1] text-[#0A2B5E]">
+        <h2 className={`mt-2 font-serif text-[30px] sm:text-[38px] lg:text-[46px] font-medium leading-[1.1] text-[#0A2B5E]`}>
           {process.title[0]} <span className="text-[#F28C1B]">{process.title[1]}</span>
         </h2>
         <p className="mx-auto mt-3 max-w-[760px] text-[14px] sm:text-[15.5px] leading-[1.55] text-[#2E3A4E]">{process.text}</p>
       </div>
 
-      {/* The steps come in one by one as they scroll into view (ProcessReveal) */}
-      <ProcessReveal className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 xl:gap-4">
+      {/* The steps come in one by one as they scroll into view (ProcessReveal). Four steps fill one row of four. */}
+      <ProcessReveal className={`mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:gap-4 ${process.steps.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3 xl:grid-cols-6"}`}>
         {process.steps.map(({ image, icon: Icon, title, text }) => (
           <li key={title} className="flex flex-col rounded-[16px] bg-white shadow-[rgba(60,64,67,0.3)_0px_1px_2px_0px,rgba(60,64,67,0.15)_0px_1px_3px_1px]">
             <div className="relative">
-              <div className="pr-photo relative aspect-[16/10] overflow-hidden rounded-[16px]">
+              <div className={`pr-photo relative aspect-[16/10] overflow-hidden rounded-[16px] ${process.curved ? "[border-bottom-left-radius:50%_18px] [border-bottom-right-radius:50%_18px] border-b-[3px] border-[#F28C1B]" : ""}`}>
                 <Image
                   src={image}
                   alt=""

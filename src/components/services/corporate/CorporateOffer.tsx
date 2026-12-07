@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 import OfferReveal from "./OfferReveal";
+import { poppins } from "./poppins";
 import type { CorporateDesign } from "./types";
 
 type Offer = CorporateDesign["offer"];
@@ -19,26 +20,34 @@ const CornerWaves = ({ className }: { className: string }) => (
 );
 
 /* "What We Offer": a centred heading, then a row of cards, each with a photo that ends in an orange arc, an
-   icon on the arc, a title, a short text and a "More Information" link. Part of CorporatePage. */
-const CorporateOffer = ({ offer }: { offer: Offer }) => (
-  <section className="relative w-full overflow-hidden bg-[#FFFBF7]">
+   icon on the arc, a title, a short text and a "More Information" link. Part of CorporatePage.
+   With poppins (Signage & Branding) it is set in Poppins, with a bold heading, darker texts and an orange line
+   above the links, as in the design given for that page. */
+const CorporateOffer = ({ offer }: { offer: Offer }) => {
+  const p = offer.poppins;
+  return (
+  <section className={`relative w-full overflow-hidden bg-[#FFFBF7] ${p ? poppins.className : ""}`}>
     <CornerWaves className="left-0 top-0" />
     <CornerWaves className="right-0 top-0 -scale-x-100" />
     <CornerWaves className="bottom-0 left-0 -scale-y-100" />
 
     <div className="relative mx-auto max-w-[1400px] px-4 pb-6 pt-6 sm:px-6 lg:px-8 lg:pb-7 lg:pt-8">
-      <div className="mx-auto max-w-[900px] text-center">
+      <div className={`mx-auto text-center ${p ? "max-w-[1000px]" : "max-w-[900px]"}`}>
         <div className="flex items-center justify-center gap-3">
-          <span className="h-[3px] w-10 rounded-full bg-[#F28C1B] sm:w-12" />
-          <span className="text-[13px] sm:text-[15px] font-extrabold uppercase tracking-[0.06em] text-[#0A2B5E]">{offer.eyebrow ?? "What We Offer"}</span>
-          <span className="h-[3px] w-10 rounded-full bg-[#F28C1B] sm:w-12" />
+          <span className={`h-[3px] rounded-full bg-[#F28C1B] ${p ? "w-12 sm:w-16" : "w-10 sm:w-12"}`} />
+          <span className={`text-[13px] sm:text-[15px] uppercase tracking-[0.06em] text-[#0A2B5E] ${p ? "font-bold" : "font-extrabold"}`}>{offer.eyebrow ?? "What We Offer"}</span>
+          <span className={`h-[3px] rounded-full bg-[#F28C1B] ${p ? "w-12 sm:w-16" : "w-10 sm:w-12"}`} />
         </div>
 
-        <h2 className="mt-1 text-[28px] sm:text-[36px] lg:text-[42px] font-serif font-medium leading-[1.15] tracking-[-0.01em] text-[#0A2B5E]">
+        <h2
+          className={`mt-1 leading-[1.15] text-[#0A2B5E] ${
+            p ? "text-[26px] sm:text-[32px] lg:text-[40px] xl:text-[44px] font-bold tracking-[-0.02em]" : "text-[28px] sm:text-[36px] lg:text-[42px] font-serif font-medium tracking-[-0.01em]"
+          }`}
+        >
           {offer.title[0]} <span className="text-[#F28C1B]">{offer.title[1]}</span>
         </h2>
 
-        <p className="mx-auto mt-3 max-w-[860px] text-[14px] sm:text-[15.5px] leading-[1.6] text-[#2E3A4E]">{offer.text}</p>
+        <p className={`mx-auto mt-3 max-w-[860px] text-[14px] sm:text-[15.5px] leading-[1.6] ${p ? "font-medium text-[#1E2B4D]" : "text-[#2E3A4E]"}`}>{offer.text}</p>
       </div>
 
       {/* The cards come in one by one as they scroll into view (OfferReveal) */}
@@ -68,12 +77,17 @@ const CorporateOffer = ({ offer }: { offer: Offer }) => (
             </div>
 
             <div className={`flex flex-1 flex-col items-center px-4 text-center xl:px-2.5 2xl:px-4 ${offer.tallPhotos ? "pb-2 pt-2" : "pb-3 pt-3"}`}>
-              <h3 className="co-rise text-[16px] xl:text-[14px] 2xl:text-[16px] font-semibold leading-tight text-[#0A2B5E]">{title}</h3>
-              <p style={{ "--co-step": 1 } as React.CSSProperties} className={`co-rise text-[13px] xl:text-[11.5px] 2xl:text-[13px] leading-[1.45] text-[#3B4658] [text-wrap:balance] ${offer.tallPhotos ? "mt-1" : "mt-1.5"}`}>{text}</p>
+              <h3 className={`co-rise text-[16px] xl:text-[14px] 2xl:text-[16px] leading-tight text-[#0A2B5E] ${p ? "font-bold" : "font-semibold"}`}>{title}</h3>
+              <p
+                style={{ "--co-step": 1 } as React.CSSProperties}
+                className={`co-rise text-[13px] xl:text-[11.5px] 2xl:text-[13px] leading-[1.45] [text-wrap:balance] ${p ? "text-[#1E2B4D]" : "text-[#3B4658]"} ${offer.tallPhotos ? "mt-1" : "mt-1.5"}`}
+              >
+                {text}
+              </p>
 
               {/* Pushed to the bottom, so the links line up across the row */}
               <span style={{ "--co-step": 2 } as React.CSSProperties} className={`co-rise mt-auto block ${offer.tallPhotos ? "pt-1.5" : "pt-2.5"}`}>
-                <span className="mx-auto block h-px w-10 bg-[#B9C0CC]" />
+                <span className={`mx-auto block ${p ? "h-[2px] w-12 rounded-full bg-[#F28C1B]" : "h-px w-10 bg-[#B9C0CC]"}`} />
               </span>
               <Link
                 href={href ?? "/contact"}
@@ -92,6 +106,7 @@ const CorporateOffer = ({ offer }: { offer: Offer }) => (
       </OfferReveal>
     </div>
   </section>
-);
+  );
+};
 
 export default CorporateOffer;

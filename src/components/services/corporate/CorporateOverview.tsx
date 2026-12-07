@@ -13,13 +13,16 @@ const CorporateOverview = ({ overview }: { overview: Overview }) => {
   const external = overview.buttons.secondary.href.startsWith("http");
   return (
   <section className="relative w-full overflow-hidden bg-white">
-    <div className="relative h-[260px] sm:h-[380px] lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[52%]">
+    {/* wideImage: from xl, one picture over the whole section (wave lines, curve and photo), the text on its white part;
+        the section keeps the height its text gives it, as on the other pages */}
+    {overview.wideImage && <Image src={overview.wideImage} alt="" fill placeholder="blur" sizes="100vw" className="hidden object-cover object-right xl:block" />}
+    <div className={`relative h-[260px] sm:h-[380px] lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[52%] ${overview.wideImage ? "xl:hidden" : ""}`}>
       <Image src={overview.image} alt="" fill placeholder="blur" sizes="(min-width: 1024px) 52vw, 100vw" className="object-cover object-left" />
     </div>
 
     {/* With offerEdge the text starts at the left edge of the "What We Offer" cards below */}
     <div
-      className={`relative mx-auto px-4 py-8 sm:px-6 lg:px-8 lg:py-[3vw] ${overview.offerEdge ? "max-w-[1400px]" : "max-w-[1440px]"} ${overview.smallTitle ? "2xl:py-[3.3vw]" : ""}`}
+      className={`relative mx-auto w-full px-4 py-8 sm:px-6 lg:px-8 lg:py-[3vw] ${overview.offerEdge ? "max-w-[1400px]" : "max-w-[1440px]"} ${overview.smallTitle ? "2xl:py-[3.3vw]" : ""}`}
     >
       <div className={`lg:w-[48%] lg:pr-6 ${overview.offerEdge ? "" : "lg:pl-[2.5vw] 2xl:pl-[3vw]"}`}>
         <div className="flex items-center gap-3">

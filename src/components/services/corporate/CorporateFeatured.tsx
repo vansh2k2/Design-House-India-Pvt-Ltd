@@ -34,16 +34,21 @@ const CorporateFeatured = ({ featured }: { featured: Featured }) => (
             <span className="h-[2px] w-10 rounded-full bg-[#D9963B]" />
             <span className="text-[13px] sm:text-[15px] font-bold uppercase tracking-[0.12em] text-[#0A2B5E]">{featured.eyebrow ?? "Featured Corporate"}</span>
           </div>
-          <h2 className="mt-1 text-[32px] sm:text-[40px] lg:text-[46px] leading-[1.1] tracking-[-0.01em] text-[#0A2B5E]">
+          <h2 className={`mt-1 text-[32px] sm:text-[40px] lg:text-[46px] leading-[1.1] tracking-[-0.01em] text-[#0A2B5E]`}>
             <span className="font-extrabold text-[#F28C1B]">{featured.title[0]}</span> <span className="font-normal">{featured.title[1]}</span>
           </h2>
         </div>
-        <span aria-hidden="true" className="hidden h-16 w-px shrink-0 bg-[#0A2B5E]/60 lg:block" />
-        <p className="max-w-[520px] text-[14px] sm:text-[15px] leading-[1.6] text-[#2E3A4E]">{featured.text}</p>
+        {featured.text && (
+          <>
+            <span aria-hidden="true" className="hidden h-16 w-px shrink-0 bg-[#0A2B5E]/60 lg:block" />
+            <p className="max-w-[520px] text-[14px] sm:text-[15px] leading-[1.6] text-[#2E3A4E]">{featured.text}</p>
+          </>
+        )}
       </div>
 
-      {/* The cards pull in from the left like a train as they scroll into view (FeaturedReveal) */}
-      <FeaturedReveal className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 xl:gap-4 2xl:gap-5">
+      {/* The cards pull in from the left like a train as they scroll into view (FeaturedReveal). Four projects fill
+          one row of four. */}
+      <FeaturedReveal className={`mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:gap-4 2xl:gap-5 ${featured.items.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3 xl:grid-cols-5"}`}>
         {featured.items.map(({ image, icon: Icon, title, tags, href }) => (
           <li key={title}>
             <Link
@@ -51,7 +56,7 @@ const CorporateFeatured = ({ featured }: { featured: Featured }) => (
               className="group flex h-full flex-col rounded-[14px] bg-white shadow-[rgba(50,50,93,0.25)_0px_2px_5px_-1px,rgba(0,0,0,0.3)_0px_1px_3px_-1px] transition-shadow hover:shadow-[0_10px_24px_rgba(10,43,94,0.16)]"
             >
               <div className="relative">
-                <div className="relative aspect-[4/3] overflow-hidden rounded-t-[14px]">
+                <div className={`relative aspect-[4/3] overflow-hidden rounded-t-[14px] ${featured.curved ? "[border-bottom-left-radius:50%_18px] [border-bottom-right-radius:50%_18px] border-b-[3px] border-[#F28C1B]" : ""}`}>
                   <Image
                     src={image}
                     alt={title}
@@ -62,8 +67,8 @@ const CorporateFeatured = ({ featured }: { featured: Featured }) => (
                   />
                 </div>
                 {/* Half on the photo, half on the card */}
-                <span className="absolute bottom-0 left-4 flex h-[46px] w-[46px] translate-y-1/2 items-center justify-center rounded-full bg-[#FCEBDC] ring-4 ring-white">
-                  <Icon className="cf-wheel h-6 w-6 text-[#0A2B5E]" strokeWidth={1.5} />
+                <span className={`absolute bottom-0 left-4 flex h-[46px] w-[46px] translate-y-1/2 items-center justify-center rounded-full ring-4 ring-white ${featured.curved ? "bg-white shadow-[0_3px_12px_rgba(242,140,27,0.35)]" : "bg-[#FCEBDC]"}`}>
+                  <Icon className={`cf-wheel h-6 w-6 ${featured.curved ? "text-[#F28C1B]" : "text-[#0A2B5E]"}`} strokeWidth={1.5} />
                 </span>
               </div>
 

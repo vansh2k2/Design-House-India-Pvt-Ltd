@@ -25,16 +25,41 @@ const CorporateBanner = ({ hero, banner }: { hero: Hero; banner: Banner }) => {
     <style>{HERO_BANNER_CSS}</style>
     {/* Banner */}
     <div className={`relative overflow-hidden ${banner.short ? "lg:min-h-[30vw]" : "lg:min-h-[33.3vw]"}`}>
-      {/* Anchored left on large screens, so the navy part stays behind the text when the banner grows taller */}
-      <Image
-        src={banner.background}
-        alt={banner.imageAlt}
-        fill
-        priority
-        placeholder="blur"
-        sizes="100vw"
-        className="object-cover object-[78%_center] lg:object-left"
-      />
+      {banner.photoRight ? (
+        <>
+          {/* A photo with no navy of its own: on large screens it fills the part right of the text and fades into
+              the navy panel on its left edge */}
+          <div className="absolute inset-0 lg:left-[36%]">
+            <Image
+              src={banner.background}
+              alt={banner.imageAlt}
+              fill
+              priority
+              placeholder="blur"
+              sizes="(min-width: 1024px) 64vw, 100vw"
+              className="object-cover object-[78%_center] lg:object-center"
+            />
+            <div aria-hidden="true" className="absolute inset-y-0 left-0 hidden w-[22%] bg-gradient-to-r from-[#0B1F3F] via-[#0B1F3F]/60 to-transparent lg:block" />
+          </div>
+          {/* Thin gold arcs at the panel's left edge */}
+          <svg aria-hidden="true" viewBox="0 0 60 400" fill="none" className="pointer-events-none absolute left-0 top-[6%] hidden aspect-[60/400] h-[64%] w-auto lg:block">
+            {[170, 180, 190, 200].map((r) => (
+              <circle key={r} cx={-150} cy={200} r={r} stroke="#F5A23A" strokeOpacity={0.85} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+            ))}
+          </svg>
+        </>
+      ) : (
+        // Anchored left on large screens, so the navy part stays behind the text when the banner grows taller
+        <Image
+          src={banner.background}
+          alt={banner.imageAlt}
+          fill
+          priority
+          placeholder="blur"
+          sizes="100vw"
+          className="object-cover object-[78%_center] lg:object-left"
+        />
+      )}
       {/* Keeps the text readable where the photo sits behind it on small screens */}
       <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-[#0B1F3F] via-[#0B1F3F]/90 to-[#0B1F3F]/55 lg:hidden" />
       {/* On wide screens, when asked: the navy runs further onto the photo, so the text over it stays readable */}
@@ -51,10 +76,19 @@ const CorporateBanner = ({ hero, banner }: { hero: Hero; banner: Banner }) => {
         } ${banner.short ? (banner.tightText ? "lg:py-[0.6vw]" : "lg:py-[1.5vw]") : compact ? "lg:py-[1.92vw] 2xl:py-[2.06vw]" : "lg:py-[1.8vw]"}`}
       >
         {/* Text colours, shadows and entrance effects as on the About Us banner */}
-        <p className="hb-blur-in text-[12px] sm:text-[13px] font-semibold uppercase tracking-[0.25em] text-white" style={{ animationDelay: "0.15s" }}>
-          {hero.eyebrow}
-        </p>
-        <span className="hb-blur-in mt-2.5 block h-[3px] w-[86px] rounded-full bg-[#fd6e15]" style={{ animationDelay: "0.2s" }} />
+        {banner.eyebrowLine ? (
+          <div className="hb-blur-in flex items-center gap-3" style={{ animationDelay: "0.15s" }}>
+            <span className="h-[3px] w-[40px] rounded-full bg-[#fd6e15]" />
+            <p className="text-[12px] sm:text-[13px] font-semibold uppercase tracking-[0.25em] text-[#fd6e15]">{hero.eyebrow}</p>
+          </div>
+        ) : (
+          <>
+            <p className="hb-blur-in text-[12px] sm:text-[13px] font-semibold uppercase tracking-[0.25em] text-white" style={{ animationDelay: "0.15s" }}>
+              {hero.eyebrow}
+            </p>
+            <span className="hb-blur-in mt-2.5 block h-[3px] w-[86px] rounded-full bg-[#fd6e15]" style={{ animationDelay: "0.2s" }} />
+          </>
+        )}
 
         <h1
           className="mt-4 lg:mt-2.5 font-serif text-[38px] sm:text-[46px] lg:text-[clamp(36px,3.5vw,58px)] font-medium leading-[1.05] tracking-tight text-white [perspective:800px]"
@@ -109,8 +143,11 @@ const CorporateBanner = ({ hero, banner }: { hero: Hero; banner: Banner }) => {
                   : ""
               }`}
             >
-              <span className="mx-auto flex h-[44px] w-[44px] items-center justify-center rounded-full ring-1 ring-[#F5A23A]/80 2xl:h-[52px] 2xl:w-[52px]">
-                <Icon className="h-[24px] w-[24px] text-[#F5A23A] 2xl:h-[28px] 2xl:w-[28px]" strokeWidth={1.4} />
+              <span className={`mx-auto flex h-[44px] w-[44px] items-center justify-center rounded-full 2xl:h-[52px] 2xl:w-[52px] ${banner.plainIcons ? "" : "ring-1 ring-[#F5A23A]/80"}`}>
+                <Icon
+                  className={`text-[#F5A23A] ${banner.plainIcons ? "h-[32px] w-[32px] 2xl:h-[36px] 2xl:w-[36px]" : "h-[24px] w-[24px] 2xl:h-[28px] 2xl:w-[28px]"}`}
+                  strokeWidth={1.4}
+                />
               </span>
               {/* A line break in the label is kept, each line whole */}
               <p className="mt-2 text-[12px] xl:whitespace-nowrap xl:text-[11.5px] 2xl:text-[13px] font-bold leading-tight text-white">
