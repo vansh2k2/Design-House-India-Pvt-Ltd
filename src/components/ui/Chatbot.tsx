@@ -21,6 +21,7 @@ const COPY = {
   en: {
     title: "DH Assist",
     subtitle: "Design House Assistant",
+    talkTime: "Total time in this chat",
     placeholder: "Type here...",
     blockedPlaceholder: "This chat is blocked",
     blockedNote: "Chat blocked for offensive language",
@@ -81,6 +82,7 @@ const COPY = {
   hi: {
     title: "DH Assist",
     subtitle: "Design House Assistant",
+    talkTime: "Is chat mein kul samay",
     placeholder: "Yahan likhiye...",
     blockedPlaceholder: "Ye chat block hai",
     blockedNote: "Galat bhasha ki wajah se chat block hai",
@@ -239,6 +241,14 @@ interface ToolDone {
 }
 
 const SESSION_KEY = "dh_chat_session";
+// The time this conversation has been open, all visits together: { session, ms } (the header's timer, as on Moksha Voyage)
+const TALK_TIME_KEY = "dh_chat_talk_time";
+// 75 s → "01:15"; an hour or more → "1:02:05"
+const asTalkTime = (ms: number) => {
+  const s = Math.floor(ms / 1000);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${two(Math.floor(s / 60))}:${two(s % 60)}`;
+};
 // This browser, for admin → Chat Visitors: people on one Wi-Fi share an IP, so each browser is its own visitor there.
 // Made once and kept in the browser; sent when a chat starts, with each message and when a call starts.
 const BROWSER_KEY = "dh_chat_browser";
@@ -599,6 +609,44 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     return () => {
       document.body.style.overflow = previous;
     };
+  }, [isOpen, isMinimized]);
+
+  /* The header's timer: how long they have been in this conversation (the chat open and not minimised, the tab in view;
+     typed or on a call, not while the call is on hold), every visit added up and kept across reloads. A new conversation
+     starts from zero. */
+  const [talkMs, setTalkMs] = useState(0);
+  useEffect(() => {
+    const savedFor = (session: string) => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(TALK_TIME_KEY) || "{}");
+        return saved.session && saved.session === session ? Number(saved.ms) || 0 : 0;
+      } catch {
+        return 0;
+      }
+    };
+    let session = sessionIdRef.current;
+    let total = savedFor(session);
+    setTalkMs(total);
+    if (!isOpen || isMinimized) return;
+    let last = Date.now();
+    const tick = setInterval(() => {
+      const at = Date.now();
+      if (sessionIdRef.current !== session) {
+        session = sessionIdRef.current;
+        total = savedFor(session);
+      } else if (document.visibilityState === "visible" && !(callRef.current && onHoldRef.current)) {
+        // (a call on hold: the timer waits until it carries on; a tick held back by a sleeping laptop isn't counted whole)
+        total += Math.min(at - last, 5000);
+      }
+      last = at;
+      setTalkMs(total);
+      try {
+        if (session) localStorage.setItem(TALK_TIME_KEY, JSON.stringify({ session, ms: total }));
+      } catch {
+        // storage unavailable: the timer still runs
+      }
+    }, 1000);
+    return () => clearInterval(tick);
   }, [isOpen, isMinimized]);
 
   /* ── Sound effects, generated in the browser (no audio files) ──
@@ -2234,7 +2282,21 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
                 </span>
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[16px] font-bold leading-tight text-white">{teamLive ? t.teamTitle : look?.name || t.title}</p>
+                <div className="flex min-w-0 items-center gap-2">
+                  <p className="truncate text-[16px] font-bold leading-tight text-white">{teamLive ? t.teamTitle : look?.name || t.title}</p>
+                  {/* Total time in this conversation (minutes : seconds) */}
+                  <span
+                    title={t.talkTime}
+                    aria-label={`${t.talkTime}: ${asTalkTime(talkMs)}`}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-semibold text-[#86efac] tabular-nums ring-1 ring-white/10"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3 w-3" aria-hidden="true">
+                      <circle cx="12" cy="13" r="8" />
+                      <path d="M12 9v4l2.5 2.5M9.5 2.5h5" />
+                    </svg>
+                    {asTalkTime(talkMs)}
+                  </span>
+                </div>
                 <p className={`truncate text-[11px] ${(isTyping && !inCall) || teamLive ? "font-semibold text-[#86efac]" : "text-white/80"}`}>
                   {teamLive ? t.teamSubtitle : onHold && inCall ? t.onHold : isTyping && !inCall ? t.typing : t.subtitle}
                 </p>
