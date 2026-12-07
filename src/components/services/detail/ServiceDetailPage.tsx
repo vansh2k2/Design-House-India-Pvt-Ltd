@@ -17,7 +17,6 @@ import ServiceIdealFor from "./ServiceIdealFor";
 import ServiceFaqs from "./ServiceFaqs";
 import ServiceFaqsImage from "./ServiceFaqsImage";
 import SectionSeparator from "./SectionSeparator";
-import ResidentialPage from "../residential/ResidentialPage";
 import CorporatePage from "../corporate/CorporatePage";
 import type { ServiceDetail } from "./types";
 
@@ -31,11 +30,8 @@ const ServiceDetailPage = ({ data }: { data: ServiceDetail }) => {
     <Navbar />
 
     <main className="flex-1">
-      {/* Residential Interiors has a page of its own design */}
-      {data.slug === "residential-interiors" ? (
-        <ResidentialPage data={data} />
-      ) : data.corporate ? (
-        /* So does Corporate Interiors (../corporate) */
+      {data.corporate ? (
+        /* Corporate Interiors and the pages that share its design (../corporate) */
         <CorporatePage data={data} design={data.corporate} />
       ) : (
         <>
