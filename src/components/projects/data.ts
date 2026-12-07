@@ -57,9 +57,11 @@ export type Project = {
   category: string;
   location: string;
   image: string;
+  imageAlt?: string;
   href: string;
 };
 
+// The cards are managed in the admin (lib/projects.ts); these show until the backend answers
 export const PROJECTS: Project[] = [
   {
     title: "DLF Corporate Office",
@@ -125,10 +127,6 @@ export const PROJECTS: Project[] = [
     href: "/portfolio/furniture/wardrobes-images",
   },
 ];
-
-// Dropdown options: every category / location that appears on a card, in card order
-export const PROJECT_CATEGORIES = [...new Set(PROJECTS.map((p) => p.category))];
-export const PROJECT_LOCATIONS = [...new Set(PROJECTS.map((p) => p.location))];
 
 export type FeaturedSlide = {
   title: string;
