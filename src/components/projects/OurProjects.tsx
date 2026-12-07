@@ -2,7 +2,7 @@
 
 import { ChevronDown, Search } from "lucide-react";
 
-import { PROJECT_CATEGORIES, PROJECT_LOCATIONS, PROJECTS } from "./data";
+import type { Project } from "./data";
 import ProjectCard from "./ProjectCard";
 import { CONTAINER, Eyebrow, HEADING, RuledBlock } from "./ui";
 
@@ -10,6 +10,7 @@ import { CONTAINER, Eyebrow, HEADING, RuledBlock } from "./ui";
    row above (Projects page owns it). */
 
 type Props = {
+  projects: Project[];
   category: string;
   onCategoryChange: (category: string) => void;
   location: string;
@@ -35,9 +36,12 @@ const Select = ({ value, onChange, label, options }: { value: string; onChange: 
   </div>
 );
 
-const OurProjects = ({ category, onCategoryChange, location, onLocationChange, query, onQueryChange }: Props) => {
+const OurProjects = ({ projects, category, onCategoryChange, location, onLocationChange, query, onQueryChange }: Props) => {
+  // Dropdown options: every category / location that appears on a card, in card order
+  const categories = [...new Set(projects.map((p) => p.category).filter(Boolean))];
+  const locations = [...new Set(projects.map((p) => p.location).filter(Boolean))];
   const q = query.trim().toLowerCase();
-  const shown = PROJECTS.filter(
+  const shown = projects.filter(
     (p) =>
       (!category || p.category === category) &&
       (!location || p.location === location) &&
@@ -65,15 +69,15 @@ const OurProjects = ({ category, onCategoryChange, location, onLocationChange, q
                 className="w-full h-11 rounded-md border border-[#E4E8F2] bg-white pl-11 pr-4 text-[13px] text-[#0A2B5E] placeholder:text-[#46658C]/80 shadow-[0_2px_8px_rgba(10,43,94,0.04)] focus:outline-none focus:border-[#fd6e15]"
               />
             </label>
-            <Select value={category} onChange={onCategoryChange} label="All Categories" options={PROJECT_CATEGORIES} />
-            <Select value={location} onChange={onLocationChange} label="All Locations" options={PROJECT_LOCATIONS} />
+            <Select value={category} onChange={onCategoryChange} label="All Categories" options={categories} />
+            <Select value={location} onChange={onLocationChange} label="All Locations" options={locations} />
           </div>
         </div>
 
         {shown.length ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 lg:gap-5">
-            {shown.map((p) => (
-              <ProjectCard key={p.title} project={p} />
+            {shown.map((p, i) => (
+              <ProjectCard key={`${i}-${p.title}`} project={p} />
             ))}
           </div>
         ) : (

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { fetchPageSeo, buildMetadata, AdvancedSeoTags } from "@/lib/seo";
 import ProjectsView from "@/components/pages/Projects";
+import { fetchProjects } from "@/lib/projects";
 
 export async function generateMetadata(): Promise<Metadata> {
   const seo = await fetchPageSeo("/projects");
@@ -8,11 +9,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Page() {
-  const seo = await fetchPageSeo("/projects");
+  const [seo, projects] = await Promise.all([fetchPageSeo("/projects"), fetchProjects()]);
   return (
     <>
       <AdvancedSeoTags seo={seo} />
-      <ProjectsView />
+      <ProjectsView projects={projects} />
     </>
   );
 }
