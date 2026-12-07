@@ -48,6 +48,7 @@ import faqImg from "../../../../public/service/optimized/retail/nr19.webp";
 import bannerImg from "../../../../public/service/optimized/retail/nr1-banner.webp";
 import overviewPhotoImg from "../../../../public/service/optimized/retail/nr2-overview.webp";
 import faqPhotoImg from "../../../../public/service/optimized/retail/nr19-faq.webp";
+import offerShowroomImg from "@/assets/image/retail showroom/rs1.webp";
 
 import { DisplayRack, KioskCounter, LightBulbGlow, StoreFront } from "../detail/showcaseIcons";
 import type { ServiceDetail } from "../detail/types";
@@ -191,7 +192,7 @@ export const retailShowrooms: ServiceDetail = {
       title: ["Spaces That", "Build Brands"],
       text: "Design House India Private Limited is a premier manufacturer of retail display solutions with nationwide reach. End-to-end interior, display and fit-out solutions across India.",
       items: [
-        { image: showroomImg, icon: StoreFront, title: "Showrooms & Stores", text: "Branded and experiential spaces" },
+        { image: offerShowroomImg, icon: StoreFront, title: "Showrooms & Stores", text: "Branded and experiential spaces" },
         { image: displayImg, icon: DisplayRack, title: "Display Solutions", text: "Custom display fixtures, shelving, counters and furniture, tailored to your products and brand." },
         { image: spacePlanningImg, icon: LayoutGrid, title: "Optimized Space Planning", text: "Better product display and customer flow" },
         { image: materialsImg, icon: PencilRuler, title: "Design & Planning", text: "Layout, 3D visuals and material selection" },
