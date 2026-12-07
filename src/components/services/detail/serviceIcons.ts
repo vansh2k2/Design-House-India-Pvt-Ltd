@@ -1,0 +1,98 @@
+import {
+  Activity,
+  Armchair,
+  Award,
+  BadgeCheck,
+  BedDouble,
+  Boxes,
+  BriefcaseBusiness,
+  Building,
+  Building2,
+  CalendarCheck,
+  Car,
+  ChefHat,
+  Clock,
+  Coffee,
+  ConciergeBell,
+  Cpu,
+  Diamond,
+  DraftingCompass,
+  Droplets,
+  Dumbbell,
+  Factory,
+  Flower2,
+  Gem,
+  GraduationCap,
+  Hammer,
+  Handshake,
+  HardHat,
+  Headset,
+  HeartPulse,
+  Home,
+  Hospital,
+  Hotel,
+  Lamp,
+  Laptop,
+  Layers,
+  LayoutGrid,
+  Leaf,
+  Lightbulb,
+  MapPin,
+  Martini,
+  MessagesSquare,
+  Monitor,
+  MonitorCog,
+  Palette,
+  PencilRuler,
+  Pill,
+  Presentation,
+  ReceiptText,
+  RefreshCw,
+  Ruler,
+  Sandwich,
+  Settings,
+  Shapes,
+  ShieldCheck,
+  Shirt,
+  ShoppingBag,
+  ShoppingCart,
+  Smartphone,
+  Sofa,
+  Sparkles,
+  Store,
+  Target,
+  Trees,
+  Truck,
+  UserRoundCog,
+  Users,
+  UsersRound,
+  UtensilsCrossed,
+  Warehouse,
+  Wine,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
+
+import * as drawn from "./showcaseIcons";
+
+/* Every icon a service page can show, by name: the Lucide icons the pages use and the ones drawn for them
+   (showcaseIcons). The admin's icon dropdowns offer these names (Pages & CMS → a service page), and a saved name is
+   drawn with its icon here. The name is the icon's own (its displayName, e.g. "House" for Lucide's Home). */
+const ICONS: LucideIcon[] = [
+  Activity, Armchair, Award, BadgeCheck, BedDouble, Boxes, BriefcaseBusiness, Building, Building2, CalendarCheck, Car,
+  ChefHat, Clock, Coffee, ConciergeBell, Cpu, Diamond, DraftingCompass, Droplets, Dumbbell, Factory, Flower2, Gem,
+  GraduationCap, Hammer, Handshake, HardHat, Headset, HeartPulse, Home, Hospital, Hotel, Lamp, Laptop, Layers,
+  LayoutGrid, Leaf, Lightbulb, MapPin, Martini, MessagesSquare, Monitor, MonitorCog, Palette, PencilRuler, Pill,
+  Presentation, ReceiptText, RefreshCw, Ruler, Sandwich, Settings, Shapes, ShieldCheck, Shirt, ShoppingBag,
+  ShoppingCart, Smartphone, Sofa, Sparkles, Store, Target, Trees, Truck, UserRoundCog, Users, UsersRound,
+  UtensilsCrossed, Warehouse, Wine, Wrench,
+  ...Object.values(drawn),
+];
+
+export const iconName = (icon: LucideIcon | undefined): string => icon?.displayName ?? "";
+
+export const SERVICE_ICONS: Record<string, LucideIcon> = Object.fromEntries(ICONS.map((icon) => [iconName(icon), icon]));
+
+/** The icon saved under `name`, or `fallback` for a name this site doesn't know */
+export const serviceIcon = (name: unknown, fallback: LucideIcon): LucideIcon =>
+  (typeof name === "string" && SERVICE_ICONS[name]) || fallback;

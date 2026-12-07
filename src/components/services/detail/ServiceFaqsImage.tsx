@@ -38,7 +38,8 @@ const ServiceFaqsImage = ({
       <div className={`max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 ${compact ? "py-6 lg:py-6" : "py-8 lg:py-10"}`}>
         <div
           className="relative lg:flex lg:aspect-[var(--faq-ratio)] lg:flex-col lg:justify-center"
-          style={{ "--faq-ratio": compact ? "13 / 5" : `${image.width} / ${image.height}`, "--faq-text": textFrom } as React.CSSProperties}
+          // A photo uploaded in the admin (an address, without its size) fills the frame of the page's own one
+          style={{ "--faq-ratio": compact ? "13 / 5" : typeof image === "string" ? "15 / 7" : `${image.width} / ${image.height}`, "--faq-text": textFrom } as React.CSSProperties}
         >
           <div className="relative h-[240px] overflow-hidden rounded-md sm:h-[320px] lg:absolute lg:inset-0 lg:h-auto lg:rounded-none">
             <Image src={image} alt="" fill placeholder="blur" sizes="(min-width: 1400px) 1336px, 100vw" className="object-cover object-left" />

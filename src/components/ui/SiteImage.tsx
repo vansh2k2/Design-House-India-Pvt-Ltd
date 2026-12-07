@@ -19,5 +19,7 @@ const cloudinaryLoader = ({ src, width, quality }: ImageLoaderProps) =>
 
 export default function SiteImage(props: ImageProps) {
   const fromCloudinary = typeof props.src === "string" && CLOUDINARY_IMAGE.test(props.src);
-  return <Image {...props} loader={fromCloudinary ? cloudinaryLoader : props.loader} />;
+  // A blurred preview comes with an imported photo; one given by address (e.g. uploaded in the admin) has none
+  const noBlur = props.placeholder === "blur" && typeof props.src === "string" && !props.blurDataURL;
+  return <Image {...props} placeholder={noBlur ? "empty" : props.placeholder} loader={fromCloudinary ? cloudinaryLoader : props.loader} />;
 }

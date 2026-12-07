@@ -2,6 +2,7 @@ import { API_URL } from "./api";
 import { SERVICES, type Service } from "@/components/services/data";
 import { SERVICE_DETAILS, getServiceDetail } from "@/components/services/details";
 import type { ServiceDetail } from "@/components/services/detail/types";
+import { applyCmsSections } from "./servicePageContent";
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
@@ -188,6 +189,20 @@ export async function fetchPublicServices(): Promise<PublicServiceItem[]> {
 const uploadedImage = (image: any): any => (image && !/^\/?(services\/detail|assets\/image)\//.test(image) ? image : null);
 
 export async function fetchServiceDetail(slug: string): Promise<ServiceDetail | null> {
+  const detail = await fetchServiceDetailBase(slug);
+  if (!detail) return null;
+  // The sections saved in Pages & CMS (the others stay as in the page's file)
+  try {
+    const res = await fetch(`${API_URL}/api/service-pages/${encodeURIComponent(slug)}`, { next: { revalidate: 10 } });
+    const json = res.ok ? await res.json() : null;
+    const saved = json?.success ? json.data?.sections : null;
+    return saved && typeof saved === "object" ? applyCmsSections(detail, saved, json.data.defaults ?? {}) : detail;
+  } catch {
+    return detail;
+  }
+}
+
+async function fetchServiceDetailBase(slug: string): Promise<ServiceDetail | null> {
   const fallback = getServiceDetail(slug);
 
   try {
