@@ -1091,6 +1091,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
 
   // Something was said and the name isn't known: the reply that asks for it (the call won't reply by itself)
   const askNameStep = () => {
+    // (the call has meanwhile heard their name and thanks them itself: pipeline.name)
+    if (nameKnownRef.current) return;
     if (!choosingRef.current) nameAsksRef.current += 1; // answering "talk or type?" isn't a try at the name
     if (nameAsksRef.current > MAX_NAME_ASKS) {
       nameDone();
@@ -1101,15 +1103,22 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
   // The backend read their name from what they said (Disha's video was waiting for it): her video goes now, and the reply
   // thanks them by name. A name on its own says nothing of their language (it can even come out in another script).
   const nameGivenInCall = (name: string, words: string, asks: boolean) => {
+    // (the call has already taken their name and thanked them: pipeline.name)
+    if (nameKnownRef.current) return;
     nameDone();
     markNameGiven();
     const call = callRef.current;
     if (!call) return;
+    // Their name said in a Hindi sentence ("मेरा नाम वंश चौधरी है", "mera naam Vansh hai"): Hindi, even after her English
+    // question (11 Dec 2026: answered "Thanks, Vansh. How can I help you today?")
+    const saidInHindi = /[\u0900-\u097F]/.test(words) ? words.trim().split(/\s+/).length >= 3 || /मेरा|नाम|है|हूँ|हूं/.test(words) : /\b(mera|naam|nam|hai|hoon|hun)\b/i.test(words);
     const how = asks
       ? "Then answer what they asked, in the language of their words (Hindi in Devanagari, never in Urdu letters)."
-      : nameIntroLangRef.current === "hi"
-        ? "Then ask how you can help. They said little more than their name, which doesn't show their language: reply in Hindi, in Devanagari, as you asked them in Hindi, unless their words are clearly English."
-        : "Then ask how you can help. They said little more than their name, which doesn't show their language: reply in English, as you asked them in English, unless their words are clearly Hindi (then in Devanagari).";
+      : saidInHindi
+        ? "Then ask how you can help. Their words are Hindi: reply in Hindi, in Devanagari, never in English."
+        : nameIntroLangRef.current === "hi"
+          ? "Then ask how you can help. They said little more than their name, which doesn't show their language: reply in Hindi, in Devanagari, as you asked them in Hindi, unless their words are clearly English."
+          : "Then ask how you can help. They said little more than their name, which doesn't show their language: reply in English, as you asked them in English, unless their words are clearly Hindi (then in Devanagari).";
     call.send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text: `The visitor just told you their name: ${name} (their words: "${words.slice(0, 200)}"). It is saved, so don't call update_visitor. Thank them by name, warmly and briefly, in this reply only: never thank them for their name again later in the conversation. ${how}` }] } });
     call.send({ type: "response.create", response: replyHow() });
   };
@@ -1296,6 +1305,12 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
         visitorSpeakingRef.current = false;
         lastSpeechMsRef.current = Date.now() - speechStartedAtRef.current;
         if (closingModeRef.current) startClosing();
+        break;
+      // The call heard their name in answer to Disha's question: it saved it and thanks them itself (as Moksha Voyage
+      // does), so their words that follow aren't read for it again and her video makes way
+      case "pipeline.name":
+        nameDone();
+        markNameGiven();
         break;
       // Paused for off-topic messages (admin → Chatbot Settings → Other Questions): her line is said, then the call ends
       // and the chat stays closed for the time set
@@ -1530,6 +1545,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     else if (knowsName === false) forgetNameGiven();
     nameAsksRef.current = 0;
     callRef.current = call;
+    // (her video asked their name before the call was ready)
+    if (nameAskedRef.current && !nameKnownRef.current) call.send({ type: "session.update", nameAsked: true });
     setCallState("on");
     lastActivityRef.current = Date.now();
 
@@ -1747,6 +1764,8 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
       return;
     }
     nameAskedRef.current = true;
+    // The call takes their answer as their name (chatbot.pipeline.js: it thanks them at once, pipeline.name)
+    callRef.current?.send({ type: "session.update", nameAsked: true });
     setNameAskedId(keepNameQuestion());
     // On a computer the box is ready to type in (on a phone the keyboard would jump up over her)
     if (!callRef.current && window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus({ preventScroll: true });
@@ -1759,6 +1778,7 @@ const EnhancedChatbot = ({ isOpen, setIsOpen, openRef, openAtOnce }: ChatbotProp
     nameVideoRef.current = false;
     const asked = nameAskedRef.current; // her question is in the chat already
     nameAskedRef.current = false;
+    callRef.current?.send({ type: "session.update", nameAsked: false });
     callRef.current?.setMuted(micMuted);
     const video = nameVideoElRef.current;
     let done = false;
