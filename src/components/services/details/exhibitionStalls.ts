@@ -44,7 +44,7 @@ import type { ServiceDetail } from "../detail/types";
 
 // The wording is this service's own: this file's earlier text, its FAQs, and its lines on the Home and Services pages
 export const exhibitionStalls: ServiceDetail = {
-  slug: "exhibition-stalls",
+  slug: "exhibitions",
   name: "Exhibition Stall Design & Build",
   look: "home",
   hero: {

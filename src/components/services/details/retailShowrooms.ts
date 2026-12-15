@@ -55,7 +55,7 @@ import type { ServiceDetail } from "../detail/types";
 
 // The wording is this service's own: this file's earlier text, its FAQs, and its lines on the Home and Services pages
 export const retailShowrooms: ServiceDetail = {
-  slug: "retail-showrooms",
+  slug: "retail-interior",
   name: "Retail Showrooms",
   look: "home",
   separators: true,

@@ -25,7 +25,7 @@ import { HouseHeart, LoungeSofa, MeetingTable, OfficeDesk, TeamGroup } from "../
 import type { ServiceDetail } from "../detail/types";
 
 export const corporateInteriors: ServiceDetail = {
-  slug: "corporate-interiors",
+  slug: "corporate-interior",
   name: "Corporate Interiors",
   hero: {
     eyebrow: "Our Services",

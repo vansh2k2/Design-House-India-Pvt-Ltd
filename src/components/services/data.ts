@@ -29,13 +29,13 @@ export interface Service {
 }
 
 export const SERVICES: Service[] = [
-  { title: "Corporate Interiors", desc: "Workspaces designed for\nproductivity, brand identity\nand growth.", image: corporateImg, href: "/services/corporate-interiors" },
-  { title: "Retail Showroom\nInteriors", desc: "Elegant and engaging\nshowrooms that bring your\nbrand to life.", image: retailImg, href: "/services/retail-showrooms" },
-  { title: "Restaurant\nInteriors", desc: "Inviting dining spaces with\nthe perfect balance of\nambience and functionality.", image: restaurantImg, href: "/services/restaurant-interiors" },
-  { title: "Exhibition Stall\nDesign & Build", desc: "Creative and high-impact\nstalls that make your brand\nstand out at every event.", image: exhibitionImg, href: "/services/exhibition-stalls" },
-  { title: "Retail Kiosks", desc: "Compact, stylish and\nfunctional kiosks designed\nto maximise visibility\nand sales.", image: kioskImg, href: "/services/retail-kiosks" },
-  { title: "Retail Display\nFixtures", desc: "Custom display fixtures that\nhighlight your products and\nenhance the shopping\nexperience.", image: displayImg, href: "/services/display-fixtures" },
-  { title: "Signage &\nBranding", desc: "Impactful signage and\nbranding solutions that\nstrengthen your brand\nidentity.", image: signageImg, href: "/services/signage-branding" },
+  { title: "Corporate Interiors", desc: "Workspaces designed for\nproductivity, brand identity\nand growth.", image: corporateImg, href: "/services/corporate-interior" },
+  { title: "Retail Showroom\nInteriors", desc: "Elegant and engaging\nshowrooms that bring your\nbrand to life.", image: retailImg, href: "/services/retail-interior" },
+  { title: "Restaurant\nInteriors", desc: "Inviting dining spaces with\nthe perfect balance of\nambience and functionality.", image: restaurantImg, href: "/services/restaurant-interior" },
+  { title: "Exhibition Stall\nDesign & Build", desc: "Creative and high-impact\nstalls that make your brand\nstand out at every event.", image: exhibitionImg, href: "/services/exhibitions" },
+  { title: "Retail Kiosks", desc: "Compact, stylish and\nfunctional kiosks designed\nto maximise visibility\nand sales.", image: kioskImg, href: "/services/retail-kiosk" },
+  { title: "Retail Display\nFixtures", desc: "Custom display fixtures that\nhighlight your products and\nenhance the shopping\nexperience.", image: displayImg, href: "/services/retail-display" },
+  { title: "Signage &\nBranding", desc: "Impactful signage and\nbranding solutions that\nstrengthen your brand\nidentity.", image: signageImg, href: "/services/signage" },
   { title: "Manufacturing\n& Execution", desc: "In-house manufacturing\nand professional execution\nto ensure quality and\ntimely delivery.", image: manufacturingImg, href: "/services/manufacturing-execution" },
   { title: "Residential\nInteriors", desc: "Beautiful, functional and\ntimeless homes designed\nto reflect your lifestyle.", image: residentialImg, href: "/services/residential-interiors" },
   {

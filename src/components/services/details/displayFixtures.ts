@@ -30,7 +30,7 @@ import { GearOutline, StoreFront, TeamGroup, ToteBag } from "../detail/showcaseI
 import type { ServiceDetail } from "../detail/types";
 
 export const displayFixtures: ServiceDetail = {
-  slug: "display-fixtures",
+  slug: "retail-display",
   name: "Display Fixtures",
   hero: {
     eyebrow: "Our Services",

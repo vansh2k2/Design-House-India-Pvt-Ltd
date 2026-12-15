@@ -13,42 +13,40 @@ const nextConfig = {
       afterFiles: [{ source: "/:file([\\w.-]+\\.(?:html|txt|xml))", destination: `${api}/:file` }],
     };
   },
-  // Old service pages that were removed: their URLs open the Our Services page (the old corporate
-  // page opens the new Corporate Interiors page). /services/<slug> pages built from
-  // src/components/services/details are left alone.
+  // The service pages keep the live site's URLs (designhouse.co.in/services/corporate-interior…), which rank on Google.
+  // The names these pages had while the new site was built redirect to them, and the live site's other service
+  // pages, which this site doesn't have, redirect to the nearest page.
   async redirects() {
-    const removed = [
-      "acrylic-display",
-      "dressing-table",
-      
-      "gondolas",
-      "kitchen",
-      "lcd-unit",
-      "md-cabin",
-      "mobile-booth",
-      "modular-workstation",
-      "office-chairs",
-      "office-interior",
-      
-      
-      
-      
-      "shop-in-shop",
-      
-      "sofas",
-      "wardrobe",
-      "window-display",
-    ];
-    return [
-      { source: "/services/corporate-interior", destination: "/services/corporate-interiors", permanent: true },
-      { source: "/services/retail-interior", destination: "/services/retail-showrooms", permanent: true },
-      { source: "/services/restaurant-interior", destination: "/services/restaurant-interiors", permanent: true },
-      { source: "/services/exhibitions", destination: "/services/exhibition-stalls", permanent: true },
-      { source: "/services/retail-kiosk", destination: "/services/retail-kiosks", permanent: true },
-      { source: "/services/signage", destination: "/services/signage-branding", permanent: true },
-      { source: "/services/retail-display", destination: "/services/display-fixtures", permanent: true },
-      ...removed.map((slug) => ({ source: `/services/${slug}`, destination: "/services", permanent: true })),
-    ];
+    const renamed = {
+      "corporate-interiors": "corporate-interior",
+      "retail-showrooms": "retail-interior",
+      "restaurant-interiors": "restaurant-interior",
+      "exhibition-stalls": "exhibitions",
+      "retail-kiosks": "retail-kiosk",
+      "display-fixtures": "retail-display",
+      "signage-branding": "signage",
+    };
+    const nearest = {
+      "office-interior": "corporate-interior",
+      "md-cabin": "corporate-interior",
+      "modular-workstation": "corporate-interior",
+      "office-chairs": "corporate-interior",
+      "shop-in-shop": "retail-interior",
+      "acrylic-display": "retail-display",
+      "gondolas": "retail-display",
+      "window-display": "retail-display",
+      "mobile-booth": "retail-kiosk",
+      "kitchen": "residential-interiors",
+      "wardrobe": "residential-interiors",
+      "sofas": "residential-interiors",
+      "lcd-unit": "residential-interiors",
+      "dressing-table": "residential-interiors",
+    };
+    return Object.entries({ ...renamed, ...nearest }).map(([from, to]) => ({
+      source: `/services/${from}`,
+      destination: `/services/${to}`,
+      permanent: true,
+    }));
   },
   typescript: {
     // Vite's `vite build` transpiles with esbuild and never ran `tsc`, so this

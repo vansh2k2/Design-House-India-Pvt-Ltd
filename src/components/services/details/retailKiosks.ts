@@ -26,7 +26,7 @@ import { GearOutline, StoreFront, TeamGroup, ToteBag } from "../detail/showcaseI
 import type { ServiceDetail } from "../detail/types";
 
 export const retailKiosks: ServiceDetail = {
-  slug: "retail-kiosks",
+  slug: "retail-kiosk",
   name: "Retail Kiosks",
   hero: {
     eyebrow: "Our Services",

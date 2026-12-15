@@ -20,7 +20,7 @@ import SectionSeparator from "./SectionSeparator";
 import CorporatePage from "../corporate/CorporatePage";
 import type { ServiceDetail } from "./types";
 
-/* A service's page (e.g. /services/corporate-interiors): banner with features, why choose us, process,
+/* A service's page (e.g. /services/corporate-interior): banner with features, why choose us, process,
    featured projects, ideal for, FAQs, enquiry band and footer. Content comes from ../details. */
 const ServiceDetailPage = ({ data }: { data: ServiceDetail }) => {
   const line = data.separators ? <SectionSeparator /> : null;

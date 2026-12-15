@@ -58,7 +58,7 @@ import { Cloche, DiningTable } from "../detail/showcaseIcons";
 import type { ServiceDetail } from "../detail/types";
 
 export const restaurantInteriors: ServiceDetail = {
-  slug: "restaurant-interiors",
+  slug: "restaurant-interior",
   name: "Restaurant Interiors",
   hero: {
     eyebrow: "Our Services",

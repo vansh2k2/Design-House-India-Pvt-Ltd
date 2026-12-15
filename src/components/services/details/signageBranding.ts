@@ -57,7 +57,7 @@ import { HangingSign } from "../detail/showcaseIcons";
 import type { ServiceDetail } from "../detail/types";
 
 export const signageBranding: ServiceDetail = {
-  slug: "signage-branding",
+  slug: "signage",
   name: "Signage & Branding",
   hero: {
     eyebrow: "Our Services",
